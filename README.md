@@ -1,6 +1,6 @@
 # dom
 
-**Use Claude, Gemini/Neon, and Codex models from whichever coding tool you're already in—powered by your existing local subscriptions.**
+**Use Claude, Gemini, and Codex models from whichever coding tool you're already in—powered by your existing local subscriptions.**
 
 Normally, starting a session in Claude Code or Antigravity locks you into that tool's own model family or subagent defaults. `dom` removes that lock-in so you can ask one model to consult, verify, debate, or hand off work to another provider's model across multiple turns without leaving your terminal, Desktop app, IDE, or Remote Control session—and without buying extra pay-per-token API keys.
 
