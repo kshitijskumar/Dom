@@ -137,6 +137,8 @@ func (r *run) execute() error {
 	errW.Close()
 	pgid := cli.Process.Pid
 	t.CLIPgid = pgid
+	// Empty when unreadable: reconcile then never kills this group.
+	t.CLIIdentity, _ = platform.ProcessIdentity(pgid)
 	if err := r.st.SaveTurn(*t); err != nil {
 		platform.SignalGroup(pgid, true)
 		cli.Wait()

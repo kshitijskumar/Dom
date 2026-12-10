@@ -92,6 +92,7 @@ type Turn struct {
 	GraceMillis        int             `json:"grace_millis"`
 	RunnerPID          int             `json:"runner_pid,omitempty"`
 	CLIPgid            int             `json:"cli_pgid,omitempty"`
+	CLIIdentity        string          `json:"cli_identity,omitempty"` // platform.ProcessIdentity of the CLI leader
 	StartedAt          time.Time       `json:"started_at"`
 	EndedAt            *time.Time      `json:"ended_at,omitempty"`
 	DurationMs         int64           `json:"duration_ms"`

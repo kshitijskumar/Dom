@@ -83,9 +83,6 @@ func fakeCLI(args []string) int {
 	if sc.Progress != "" {
 		emit(map[string]any{"type": "progress", "text": sc.Progress})
 	}
-	if sc.Ready != "" {
-		os.WriteFile(sc.Ready, nil, 0o600)
-	}
 	if sc.Heartbeat != "" {
 		go heartbeat(sc.Heartbeat)
 	}
@@ -95,6 +92,9 @@ func fakeCLI(args []string) int {
 	}
 	if sc.Linger {
 		exec.Command(self, "sleeper", "--seconds", "120").Start()
+	}
+	if sc.Ready != "" {
+		os.WriteFile(sc.Ready, nil, 0o600)
 	}
 	if sc.Stderr != "" {
 		fmt.Fprintln(os.Stderr, sc.Stderr)

@@ -302,3 +302,108 @@ func TestCancelTurnHonoursContext(t *testing.T) {
 		t.Fatalf("%+v", w.Turn)
 	}
 }
+
+// crashedTurn starts a turn, kills its runner and then its CLI group, so the
+// turn.json says running with nothing left alive.
+func crashedTurn(t *testing.T, e *testutil.Env) store.Turn {
+	t.Helper()
+	ready := tempFile(t)
+	r := start(t, e, nil, "", sc{Ready: ready, SleepMs: 60000})
+	waitFile(t, ready)
+	killRunner(t, r.Turn)
+	cur := loadTurn(t, r.Turn)
+	syscall.Kill(-cur.CLIPgid, syscall.SIGKILL)
+	waitGone(t, cur.CLIPgid)
+	return cur
+}
+
+func rewriteTurn(t *testing.T, e *testutil.Env, tr store.Turn, mut func(*store.Turn)) {
+	t.Helper()
+	st, err := store.Open(e.Data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mut(&tr)
+	if err := st.SaveTurn(tr); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// bystander is an unrelated process in its own process group.
+func bystander(t *testing.T) *exec.Cmd {
+	t.Helper()
+	c := exec.Command("sleep", "60")
+	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Process.Kill(); c.Wait() })
+	return c
+}
+
+func assertCrashedAndAlive(t *testing.T, e *testutil.Env, tr store.Turn, b *exec.Cmd) {
+	t.Helper()
+	w, err := e.Engine.WaitTurn(ctx(), engine.WaitRequest{SessionID: tr.SessionID, WaitSeconds: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.Turn.Status != store.StatusFailed || w.Turn.FailureReason != store.FailureRunnerCrashed {
+		t.Fatalf("%+v", w.Turn)
+	}
+	if !platform.GroupAlive(b.Process.Pid) {
+		t.Fatal("an unrelated process group was killed")
+	}
+}
+
+func TestReconcileKillsGroupWhoseLeaderIsGone(t *testing.T) {
+	e := testutil.NewEnv(t)
+	ready := tempFile(t)
+	r := start(t, e, nil, "", sc{Ready: ready, SleepMs: 60000, Grandchild: true})
+	waitFile(t, ready)
+	killRunner(t, r.Turn)
+	cur := loadTurn(t, r.Turn)
+	// Kill only the CLI leader; its SIGTERM-ignoring grandchild keeps the group alive.
+	syscall.Kill(cur.CLIPgid, syscall.SIGKILL)
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, err := platform.ProcessIdentity(cur.CLIPgid); err != nil {
+			break // leader reaped
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !platform.GroupAlive(cur.CLIPgid) {
+		t.Skip("the group did not outlive its leader on this system")
+	}
+	w, err := e.Engine.WaitTurn(ctx(), engine.WaitRequest{SessionID: r.Session.ID, WaitSeconds: 5})
+	if err != nil || w.Turn.FailureReason != store.FailureRunnerCrashed {
+		t.Fatalf("%+v %v", w.Turn, err)
+	}
+	waitGone(t, cur.CLIPgid)
+}
+
+func TestReconcileDoesNotKillWithoutRecordedIdentity(t *testing.T) {
+	e := testutil.NewEnv(t)
+	tr := crashedTurn(t, e)
+	b := bystander(t)
+	rewriteTurn(t, e, tr, func(x *store.Turn) { x.CLIPgid = b.Process.Pid; x.CLIIdentity = "" })
+	assertCrashedAndAlive(t, e, tr, b)
+}
+
+func TestReconcileDoesNotKillReusedProcessGroup(t *testing.T) {
+	for name, mutate := range map[string]func(id string) string{
+		"different start time": func(id string) string { return platform.IdentityBootPart(id) + "|1" },
+		"different boot":       func(id string) string { return "another-boot|" + id[len(platform.IdentityBootPart(id))+1:] },
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := testutil.NewEnv(t)
+			tr := crashedTurn(t, e)
+			b := bystander(t)
+			id, err := platform.ProcessIdentity(b.Process.Pid)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rewriteTurn(t, e, tr, func(x *store.Turn) { x.CLIPgid = b.Process.Pid; x.CLIIdentity = mutate(id) })
+			assertCrashedAndAlive(t, e, tr, b)
+		})
+	}
+}

@@ -30,7 +30,7 @@ func (e *Engine) reconcileLocked(sid string) {
 	if err != nil || t.Status != store.StatusRunning {
 		return
 	}
-	if t.CLIPgid > 0 && platform.GroupAlive(t.CLIPgid) {
+	if t.CLIPgid > 0 && platform.GroupAlive(t.CLIPgid) && sameGroup(t) {
 		platform.SignalGroup(t.CLIPgid, true)
 		platform.WaitGroupGone(t.CLIPgid, orphanKillWait)
 	}
@@ -47,4 +47,23 @@ func (e *Engine) reconcileLocked(sid string) {
 		sess.LastActivityAt = now
 		_ = e.st.SaveSession(sess)
 	}
+}
+
+// sameGroup reports whether the recorded process group is still the CLI
+// group this turn started, so a group id reused after a long outage or a
+// reboot is never killed.
+func sameGroup(t store.Turn) bool {
+	if t.CLIIdentity == "" {
+		return false // identity never recorded
+	}
+	boot, err := platform.BootID()
+	if err != nil || boot != platform.IdentityBootPart(t.CLIIdentity) {
+		return false // rebooted: every earlier process is gone
+	}
+	if id, err := platform.ProcessIdentity(t.CLIPgid); err == nil {
+		return id == t.CLIIdentity // our leader, or a newcomer that reused the id
+	}
+	// The leader is gone but the group lives on: a group id is not reused
+	// while any member exists, so these are our CLI's orphans.
+	return true
 }
