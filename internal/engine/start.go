@@ -1,0 +1,431 @@
+package engine
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"time"
+
+	"github.com/kshitijskumar/dom/internal/platform"
+	"github.com/kshitijskumar/dom/internal/policy"
+	"github.com/kshitijskumar/dom/internal/provider"
+	"github.com/kshitijskumar/dom/internal/store"
+)
+
+const (
+	lockRetryEvery = 20 * time.Millisecond
+	lockRetryFor   = 2 * time.Second
+)
+
+// StartRequest begins a new session with its first turn.
+type StartRequest struct {
+	Prompt             string
+	Cwd                string
+	Provider           string // optional; with it, Model is a raw provider model id
+	Model              string // alias, or raw model id when Provider is set
+	Label              string
+	Effort             policy.Effort
+	Permissions        policy.Tier // zero = read-only
+	MaxChildPermission policy.Tier // zero = the session's own tier
+}
+
+// ContinueRequest sends a follow-up turn to an existing session.
+type ContinueRequest struct {
+	SessionID   string
+	Prompt      string
+	Effort      policy.Effort // zero = previous turn's requested effort
+	Permissions policy.Tier   // zero = previous turn's tier
+}
+
+// StartResult is the new session and its running first turn.
+type StartResult struct {
+	Session store.Session
+	Turn    store.Turn
+}
+
+type launchSpec struct {
+	sess      store.Session
+	lock      *store.Lock
+	adapter   provider.Adapter
+	binary    string
+	tier      policy.Tier
+	requested policy.Effort
+	effective policy.Effort
+	prompt    string
+	caller    policy.Caller
+}
+
+// StartSession creates a session and launches its first turn.
+func (e *Engine) StartSession(ctx context.Context, req StartRequest) (StartResult, error) {
+	caller, err := policy.CallerFromEnv(e.opts.Getenv)
+	if err != nil {
+		return StartResult{}, errf(CodeInvalidCallerEnv, err.Error())
+	}
+	e.pruneOnce.Do(func() { _, _ = e.Prune(ctx) })
+
+	if req.Prompt == "" {
+		return StartResult{}, errf(CodeInvalidRequest, "prompt is required")
+	}
+	cwd, err := canonicalDir(req.Cwd)
+	if err != nil {
+		return StartResult{}, errf(CodeInvalidRequest, err.Error())
+	}
+	adapter, alias, err := provider.Resolve(e.opts.Registry, e.cfg, req.Provider, req.Model)
+	if err != nil {
+		return StartResult{}, resolveError(err)
+	}
+	tier := req.Permissions
+	if tier == policy.TierUnset {
+		tier = policy.ReadOnly
+	}
+	if err := policy.CheckTier(tier, caller, e.cfg.AllowFullAccess); err != nil {
+		return StartResult{}, policyError(err)
+	}
+	if caller.Depth >= e.cfg.MaxDepth {
+		return StartResult{}, errf(CodeDepthExceeded, "delegation depth "+strconv.Itoa(caller.Depth)+" has reached max_depth "+strconv.Itoa(e.cfg.MaxDepth))
+	}
+	ceiling, err := policy.ChildCeiling(req.MaxChildPermission, tier, caller, e.cfg.AllowFullAccess)
+	if err != nil {
+		return StartResult{}, policyError(err)
+	}
+	requested := firstEffort(req.Effort, alias.Effort, e.cfg.DefaultEffort)
+	if !policy.ValidEffort(requested) {
+		return StartResult{}, errf(CodeInvalidRequest, "invalid effort "+strconv.Quote(string(requested)))
+	}
+	model, effective, err := adapter.Resolve(alias.Model, requested)
+	if err != nil {
+		return StartResult{}, errf(CodeInvalidRequest, err.Error())
+	}
+	binary, err := adapter.FindBinary(e.cfg.Providers[alias.Provider].Binary)
+	if err != nil {
+		return StartResult{}, errf(CodeBinaryNotFound, err.Error())
+	}
+
+	sid, err := store.NewSessionID()
+	if err != nil {
+		return StartResult{}, err
+	}
+	if err := e.st.CreateSession(sid); err != nil {
+		return StartResult{}, err
+	}
+	// Lock before session.json exists so a concurrent prune skips us.
+	lock, ok, err := e.st.TryLockSession(sid)
+	if err != nil || !ok {
+		os.RemoveAll(e.st.SessionDir(sid))
+		if err == nil {
+			err = errors.New("new session lock unexpectedly held")
+		}
+		return StartResult{}, err
+	}
+	defer lock.Close()
+	now := e.opts.Now()
+	sess := store.Session{
+		ID:                 sid,
+		Label:              req.Label,
+		Cwd:                cwd,
+		Provider:           alias.Provider,
+		Model:              model,
+		Depth:              caller.Depth + 1,
+		ParentSessionID:    caller.ParentSessionID,
+		MaxChildPermission: ceiling,
+		CreatedAt:          now,
+		LastActivityAt:     now,
+	}
+	if err := e.st.AddCwdIndex(cwd, sid); err != nil {
+		os.RemoveAll(e.st.SessionDir(sid))
+		return StartResult{}, err
+	}
+	turn, err := e.launchTurn(launchSpec{
+		sess: sess, lock: lock, adapter: adapter, binary: binary, tier: tier,
+		requested: requested, effective: effective, prompt: req.Prompt, caller: caller,
+	})
+	if err != nil {
+		e.st.RemoveSession(sess)
+		return StartResult{}, err
+	}
+	sess.TurnCount = turn.TurnNumber
+	return StartResult{Session: sess, Turn: turn}, nil
+}
+
+// ContinueSession launches a follow-up turn in an existing session.
+func (e *Engine) ContinueSession(ctx context.Context, req ContinueRequest) (store.Turn, error) {
+	caller, err := policy.CallerFromEnv(e.opts.Getenv)
+	if err != nil {
+		return store.Turn{}, errf(CodeInvalidCallerEnv, err.Error())
+	}
+	if caller.Depth >= e.cfg.MaxDepth {
+		return store.Turn{}, errf(CodeDepthExceeded, "delegation depth "+strconv.Itoa(caller.Depth)+" has reached max_depth "+strconv.Itoa(e.cfg.MaxDepth))
+	}
+	if req.Prompt == "" {
+		return store.Turn{}, errf(CodeInvalidRequest, "prompt is required")
+	}
+	if req.Effort != "" && !policy.ValidEffort(req.Effort) {
+		return store.Turn{}, errf(CodeInvalidRequest, "invalid effort "+strconv.Quote(string(req.Effort)))
+	}
+	sess, err := e.loadSession(req.SessionID)
+	if err != nil {
+		return store.Turn{}, err
+	}
+	e.reconcile(sess.ID)
+	lock, err := e.lockSession(sess.ID)
+	if err != nil {
+		return store.Turn{}, err
+	}
+	defer lock.Close()
+	sess, err = e.loadSession(sess.ID) // pruned while we waited?
+	if err != nil {
+		return store.Turn{}, err
+	}
+	if sess.ProviderSessionID == "" {
+		return store.Turn{}, errf(CodeNoProviderSession, "session has no provider session to resume")
+	}
+	prev, err := e.st.LoadTurn(sess.ID, sess.TurnCount)
+	if err != nil {
+		return store.Turn{}, errf(CodeNotFound, "previous turn missing")
+	}
+	tier := req.Permissions
+	if tier == policy.TierUnset {
+		tier = prev.Permissions
+	}
+	if err := policy.CheckTier(tier, caller, e.cfg.AllowFullAccess); err != nil {
+		return store.Turn{}, policyError(err)
+	}
+	adapter, ok := e.opts.Registry[sess.Provider]
+	if !ok {
+		return store.Turn{}, errf(CodeUnknownProvider, "unknown provider "+strconv.Quote(sess.Provider))
+	}
+	requested := firstEffort(req.Effort, prev.RequestedEffort, e.cfg.DefaultEffort)
+	_, effective, err := adapter.Resolve(sess.Model, requested)
+	if err != nil {
+		return store.Turn{}, errf(CodeInvalidRequest, err.Error())
+	}
+	binary, err := adapter.FindBinary(e.cfg.Providers[sess.Provider].Binary)
+	if err != nil {
+		return store.Turn{}, errf(CodeBinaryNotFound, err.Error())
+	}
+	return e.launchTurn(launchSpec{
+		sess: sess, lock: lock, adapter: adapter, binary: binary, tier: tier,
+		requested: requested, effective: effective, prompt: req.Prompt, caller: caller,
+	})
+}
+
+// launchTurn starts the detached runner for the next turn. The caller keeps
+// ownership of the session lock; the cwd lock is taken and released here.
+func (e *Engine) launchTurn(l launchSpec) (store.Turn, error) {
+	sess := l.sess
+	n := sess.TurnCount + 1
+	tid := store.TurnID(sess.ID, n)
+
+	var cwdLock *store.Lock
+	if l.tier >= policy.WorkspaceWrite {
+		var err error
+		cwdLock, err = e.lockCwd(sess.Cwd)
+		if err != nil {
+			return store.Turn{}, err
+		}
+		defer cwdLock.Close()
+		prev := e.st.ReadHolder(sess.Cwd)
+		if prev.SessionID != "" && prev.SessionID != sess.ID {
+			if pt, perr := e.loadTurnByID(prev.TurnID); perr == nil && pt.Status == store.StatusRunning {
+				// The previous holder's runner is gone (we hold the lock):
+				// kill its orphaned CLI before ours starts.
+				e.reconcile(prev.SessionID)
+			}
+		}
+		if err := e.st.WriteHolder(sess.Cwd, store.LockHolder{SessionID: sess.ID, TurnID: tid}); err != nil {
+			return store.Turn{}, err
+		}
+	}
+
+	depth, ceiling := policy.TurnNesting(sess.Depth, sess.MaxChildPermission, l.caller)
+	if err := e.st.PrepareTurn(sess.ID, n); err != nil {
+		return store.Turn{}, err
+	}
+	if err := e.st.WritePrompt(sess.ID, n, l.prompt); err != nil {
+		return store.Turn{}, err
+	}
+	cmd, err := l.adapter.BuildCommand(provider.CommandRequest{
+		Binary:            l.binary,
+		Model:             sess.Model,
+		Cwd:               sess.Cwd,
+		PromptPath:        e.st.PromptPath(sess.ID, n),
+		ProviderSessionID: sess.ProviderSessionID,
+		Effort:            l.effective,
+		Permissions:       l.tier,
+		AllowDelegation:   depth < e.cfg.MaxDepth,
+	})
+	if err != nil {
+		code := CodeSpawnFailed
+		if errors.Is(err, provider.ErrTierUnsupported) {
+			code = CodeTierUnsupported
+		}
+		return store.Turn{}, errf(code, err.Error())
+	}
+
+	turn := store.Turn{
+		SessionID:          sess.ID,
+		TurnID:             tid,
+		TurnNumber:         n,
+		Status:             store.StatusRunning,
+		Provider:           sess.Provider,
+		EffectiveModel:     sess.Model,
+		RequestedEffort:    l.requested,
+		EffectiveEffort:    l.effective,
+		Permissions:        l.tier,
+		MaxChildPermission: ceiling,
+		Depth:              depth,
+		ParentSessionID:    sess.ParentSessionID,
+		Cwd:                sess.Cwd,
+		Command:            cmd.Args,
+		StdinFromPrompt:    cmd.StdinFromPrompt,
+		TimeoutSeconds:     e.cfg.DefaultTimeoutSeconds,
+		GraceMillis:        int(e.opts.Grace / time.Millisecond),
+		StartedAt:          e.opts.Now(),
+		TranscriptPath:     e.st.RawLogPath(sess.ID, n),
+		OutputPath:         e.st.OutputPath(sess.ID, n),
+	}
+	if err := e.st.SaveTurn(turn); err != nil {
+		return store.Turn{}, err
+	}
+	sess.TurnCount = n
+	if err := e.st.SaveSession(sess); err != nil {
+		return store.Turn{}, err
+	}
+
+	runner := exec.Command(e.opts.RunnerPath, "_run-turn",
+		"--data-dir", e.st.Root(), "--session", sess.ID, "--turn", strconv.Itoa(n))
+	runner.Env = policy.ChildEnv(os.Environ(), depth, sess.ID, ceiling)
+	runner.ExtraFiles = []*os.File{l.lock.File()}
+	if cwdLock != nil {
+		runner.ExtraFiles = append(runner.ExtraFiles, cwdLock.File())
+	}
+	platform.DetachRunner(runner)
+	if err := runner.Start(); err != nil {
+		now := e.opts.Now()
+		turn.Status = store.StatusFailed
+		turn.FailureReason = "spawn_failed"
+		turn.FailureDetail = err.Error()
+		turn.EndedAt = &now
+		turn.DurationMs = now.Sub(turn.StartedAt).Milliseconds()
+		_ = e.st.SaveTurn(turn)
+		return store.Turn{}, errf(CodeSpawnFailed, err.Error())
+	}
+	go runner.Wait() // reap, so a long-lived engine leaves no zombie
+	return turn, nil
+}
+
+// lockSession takes the session lock, retrying briefly when the holder's
+// turn has already finished (the OS frees the lock a moment after exit).
+func (e *Engine) lockSession(sid string) (*store.Lock, error) {
+	deadline := time.Now().Add(lockRetryFor)
+	for {
+		lock, ok, err := e.st.TryLockSession(sid)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, errf(CodeNotFound, "session not found")
+		}
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			return lock, nil
+		}
+		active, _ := e.latestTurn(sid)
+		if !active.Status.Terminal() || time.Now().After(deadline) {
+			holder := &store.LockHolder{SessionID: sid, TurnID: active.TurnID}
+			return nil, &Error{Code: CodeSessionBusy, Message: "session has an active turn", Holder: holder}
+		}
+		time.Sleep(lockRetryEvery)
+	}
+}
+
+// lockCwd takes the cwd write lock with the same release-lag tolerance.
+func (e *Engine) lockCwd(cwd string) (*store.Lock, error) {
+	deadline := time.Now().Add(lockRetryFor)
+	for {
+		lock, ok, holder, err := e.st.TryLockCwd(cwd)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			return lock, nil
+		}
+		t, terr := e.loadTurnByID(holder.TurnID)
+		if (terr != nil || !t.Status.Terminal()) || time.Now().After(deadline) {
+			h := holder
+			return nil, &Error{Code: CodeWriteLocked, Message: "another write turn holds this cwd", Holder: &h}
+		}
+		time.Sleep(lockRetryEvery)
+	}
+}
+
+func (e *Engine) loadSession(sid string) (store.Session, error) {
+	s, err := e.st.LoadSession(sid)
+	if errors.Is(err, store.ErrNotFound) {
+		return s, errf(CodeNotFound, "session not found")
+	}
+	return s, err
+}
+
+func (e *Engine) loadTurnByID(id string) (store.Turn, error) {
+	sid, n, err := store.ParseTurnID(id)
+	if err != nil {
+		return store.Turn{}, err
+	}
+	return e.st.LoadTurn(sid, n)
+}
+
+func (e *Engine) latestTurn(sid string) (store.Turn, error) {
+	s, err := e.st.LoadSession(sid)
+	if err != nil || s.TurnCount == 0 {
+		return store.Turn{}, store.ErrNotFound
+	}
+	return e.st.LoadTurn(sid, s.TurnCount)
+}
+
+func canonicalDir(p string) (string, error) {
+	if p == "" {
+		return "", errors.New("cwd is required")
+	}
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return "", err
+	}
+	real, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return "", errors.New("cwd: " + err.Error())
+	}
+	st, err := os.Stat(real)
+	if err != nil || !st.IsDir() {
+		return "", errors.New("cwd " + strconv.Quote(real) + " is not a directory")
+	}
+	return real, nil
+}
+
+func firstEffort(es ...policy.Effort) policy.Effort {
+	for _, e := range es {
+		if e != "" {
+			return e
+		}
+	}
+	return ""
+}
+
+func resolveError(err error) error {
+	var re *provider.ResolveError
+	if errors.As(err, &re) {
+		return errf(Code(re.Code), re.Message)
+	}
+	return err
+}
+
+func policyError(err error) error {
+	var ce *policy.CodeError
+	if errors.As(err, &ce) {
+		return errf(Code(ce.Code), ce.Message)
+	}
+	return err
+}
