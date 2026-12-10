@@ -1,6 +1,7 @@
 package engine_test
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -130,5 +131,22 @@ func touch(t *testing.T, e *testutil.Env, sid string, at time.Time) {
 	s.LastActivityAt = at
 	if err := st.SaveSession(s); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestLazyPruneIgnoresCallerContext(t *testing.T) {
+	e := testutil.NewEnv(t)
+	a := start(t, e, nil, "", sc{})
+	wait(t, e.Engine, a.Session.ID, a.Turn.TurnID)
+	future := e.NewEngine(testutil.Options{Now: func() time.Time { return time.Now().Add(40 * 24 * time.Hour) }})
+	cctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	r, err := future.StartSession(cctx, engine.StartRequest{Prompt: sc{}.JSON(), Cwd: e.Dir("z"), Model: "fake-fast"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wait(t, future, r.Session.ID, r.Turn.TurnID)
+	if sessionDirExists(e, a.Session.ID) {
+		t.Fatal("a cancelled first caller spent the lazy prune")
 	}
 }
