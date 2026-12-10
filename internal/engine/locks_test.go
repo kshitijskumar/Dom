@@ -117,7 +117,6 @@ func TestSpawnFailureLeavesNothingBehind(t *testing.T) {
 	if w := wait(t, e.Engine, r.Session.ID, t3.TurnID); w.Output.Content != "recovered" {
 		t.Fatalf("%+v", w)
 	}
-	_ = time.Second
 }
 
 func TestContinueWaitsOutAReconcileOfACrashedRunner(t *testing.T) {

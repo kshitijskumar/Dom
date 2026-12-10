@@ -10,15 +10,6 @@ import (
 	"github.com/kshitijskumar/dom/internal/testutil"
 )
 
-func caller(kv ...string) func(*testutil.Options) {
-	return func(o *testutil.Options) {
-		o.Caller = map[string]string{}
-		for i := 0; i < len(kv); i += 2 {
-			o.Caller[kv[i]] = kv[i+1]
-		}
-	}
-}
-
 func TestMalformedCallerEnvFailsClosed(t *testing.T) {
 	e := testutil.NewEnv(t)
 	for _, kv := range [][]string{{"DOM_DEPTH", "x"}, {"DOM_MAX_CHILD_PERMISSION", "root"}} {

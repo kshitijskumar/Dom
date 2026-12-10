@@ -76,7 +76,6 @@ type Env struct {
 	Cwd     string // a canonical empty working directory
 	Adapter *fakeprovider.Adapter
 	Engine  *engine.Engine
-	opts    Options
 }
 
 // NewEnv sets temporary XDG directories, writes a config pointing the fake
@@ -115,7 +114,7 @@ func NewEnv(t testing.TB, mut ...func(*Options)) *Env {
 		t.Fatal(err)
 	}
 	e := &Env{T: t, Domtest: bin, Config: cfgPath, Data: filepath.Join(root, "data", "dom"), Cwd: cwd,
-		Adapter: &fakeprovider.Adapter{RefuseFullAccess: o.RefuseFullAccess}, opts: o}
+		Adapter: &fakeprovider.Adapter{RefuseFullAccess: o.RefuseFullAccess}}
 	e.Engine = e.NewEngine(o)
 	// Stop leftover turns so no runner writes into the directory being removed.
 	t.Cleanup(func() {
