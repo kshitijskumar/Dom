@@ -82,6 +82,7 @@ type Turn struct {
 	StdinFromPrompt    bool               `json:"stdin_from_prompt,omitempty"`
 	TimeoutSeconds     int                `json:"timeout_seconds"`
 	GraceMillis        int                `json:"grace_millis"`
+	RunnerIdentity     string             `json:"runner_identity,omitempty"` // platform.ProcessIdentity of the runner
 	RunnerPID          int                `json:"runner_pid,omitempty"`
 	CLIPgid            int                `json:"cli_pgid,omitempty"`
 	CLIIdentity        string             `json:"cli_identity,omitempty"` // platform.ProcessIdentity of the CLI leader

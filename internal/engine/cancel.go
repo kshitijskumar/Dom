@@ -117,8 +117,12 @@ func (e *Engine) cancelOne(ctx context.Context, t store.Turn) store.Turn {
 		lock.Close()
 		return e.reload(t)
 	}
-	if cur := e.reload(t); cur.RunnerPID > 0 {
-		_ = platform.SignalCancel(cur.RunnerPID)
+	// Signal only the process that is still the runner we recorded; a reused
+	// pid is left alone and the loop below settles the turn instead.
+	if cur := e.reload(t); cur.RunnerPID > 0 && cur.RunnerIdentity != "" {
+		if id, err := platform.ProcessIdentity(cur.RunnerPID); err == nil && id == cur.RunnerIdentity {
+			_ = platform.SignalCancel(cur.RunnerPID)
+		}
 	}
 	deadline := time.Now().Add(e.opts.Grace + cancelSettleExtra)
 	for time.Now().Before(deadline) && ctx.Err() == nil {

@@ -79,8 +79,14 @@ type run struct {
 func (r *run) execute() error {
 	t := &r.turn
 	t.RunnerPID = os.Getpid()
+	identity, identErr := platform.ProcessIdentity(t.RunnerPID)
+	t.RunnerIdentity = identity // empty when unreadable
 	if err := r.st.SaveTurn(*t); err != nil {
 		return err
+	}
+	if identErr != nil {
+		// Cancel could never tell this runner from a reused pid.
+		return r.finish(store.StatusFailed, errs.ReasonRunnerIdentity, identErr.Error())
 	}
 	// Order matters: the pid is recorded before the marker is checked, and
 	// cancellation writes the marker before reading the pid.

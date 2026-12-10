@@ -407,3 +407,34 @@ func TestReconcileDoesNotKillReusedProcessGroup(t *testing.T) {
 		})
 	}
 }
+
+func TestCancelDoesNotSignalAReusedRunnerPid(t *testing.T) {
+	e := testutil.NewEnv(t)
+	r := start(t, e, nil, "", sc{Ready: tempFile(t), SleepMs: 60000})
+	killRunner(t, r.Turn)
+	cur := loadTurn(t, r.Turn)
+	if cur.RunnerIdentity == "" {
+		t.Fatal("the runner did not record its identity")
+	}
+	helper := bystander(t)
+	rewriteTurn(t, e, cur, func(x *store.Turn) { x.RunnerPID = helper.Process.Pid })
+
+	// A concurrent reconcile holds the session lock, so cancel cannot tell the runner is dead.
+	st, _ := store.Open(e.Data)
+	lock, ok, err := st.TryLockSession(r.Session.ID)
+	if err != nil || !ok {
+		t.Fatalf("%v %v", ok, err)
+	}
+	go func() {
+		time.Sleep(400 * time.Millisecond)
+		lock.Close()
+	}()
+	res, err := e.Engine.CancelTurn(ctx(), engine.CancelRequest{SessionID: r.Session.ID})
+	if err != nil || res.Turns[0].Status != store.StatusCancelled {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if err := syscall.Kill(helper.Process.Pid, 0); err != nil {
+		t.Fatalf("the process that reused the runner pid was signalled: %v", err)
+	}
+	waitGone(t, cur.CLIPgid)
+}
