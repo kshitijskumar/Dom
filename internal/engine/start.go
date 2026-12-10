@@ -237,9 +237,6 @@ func (e *Engine) launchTurn(l launchSpec) (store.Turn, error) {
 				e.reconcile(prev.SessionID)
 			}
 		}
-		if err := e.st.WriteHolder(sess.Cwd, store.LockHolder{SessionID: sess.ID, TurnID: tid}); err != nil {
-			return store.Turn{}, err
-		}
 	}
 
 	depth, ceiling := policy.TurnNesting(sess.Depth, sess.MaxChildPermission, l.caller)
@@ -295,6 +292,13 @@ func (e *Engine) launchTurn(l launchSpec) (store.Turn, error) {
 	sess.TurnCount = n
 	if err := e.st.SaveSession(sess); err != nil {
 		return store.Turn{}, err
+	}
+
+	if cwdLock != nil {
+		// Only now does the turn exist for anyone reading the holder.
+		if err := e.st.WriteHolder(sess.Cwd, store.LockHolder{SessionID: sess.ID, TurnID: tid}); err != nil {
+			return store.Turn{}, err
+		}
 	}
 
 	runner := exec.Command(e.opts.RunnerPath, "_run-turn",
