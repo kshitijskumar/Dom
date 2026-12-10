@@ -148,3 +148,47 @@ func itoa(n int) string { return strconv.Itoa(n) }
 func delegateTo(prompt, cwd, perm string) *fakeprovider.Delegate {
 	return &fakeprovider.Delegate{Prompt: prompt, Cwd: cwd, Model: "fake-fast", Permissions: perm}
 }
+
+// holdSessionLock waits for a killed runner to release the session lock, then
+// holds it for d, as a concurrent reconciler in another process would.
+func holdSessionLock(t *testing.T, e *testutil.Env, sid string, d time.Duration) {
+	t.Helper()
+	st, err := store.Open(e.Data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lock *store.Lock
+	for deadline := time.Now().Add(5 * time.Second); lock == nil; time.Sleep(10 * time.Millisecond) {
+		l, ok, err := st.TryLockSession(sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ok {
+			lock = l
+		} else if time.Now().After(deadline) {
+			t.Fatal("the session lock was never released")
+		}
+	}
+	go func() {
+		time.Sleep(d)
+		lock.Close()
+	}()
+}
+
+// lastHeartbeat returns the last timestamp a fake CLI wrote to its heartbeat file.
+func lastHeartbeat(t *testing.T, path string) int64 {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var last int64
+	for _, f := range strings.Fields(string(data)) {
+		n, err := strconv.ParseInt(f, 10, 64)
+		if err != nil {
+			t.Fatalf("bad heartbeat %q", f)
+		}
+		last = n
+	}
+	return last
+}

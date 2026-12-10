@@ -441,15 +441,7 @@ func TestCancelDoesNotSignalAReusedRunnerPid(t *testing.T) {
 	rewriteTurn(t, e, cur, func(x *store.Turn) { x.RunnerPID = helper.Process.Pid })
 
 	// A concurrent reconcile holds the session lock, so cancel cannot tell the runner is dead.
-	st, _ := store.Open(e.Data)
-	lock, ok, err := st.TryLockSession(r.Session.ID)
-	if err != nil || !ok {
-		t.Fatalf("%v %v", ok, err)
-	}
-	go func() {
-		time.Sleep(400 * time.Millisecond)
-		lock.Close()
-	}()
+	holdSessionLock(t, e, r.Session.ID, 400*time.Millisecond)
 	res, err := e.Engine.CancelTurn(ctx(), engine.CancelRequest{SessionID: r.Session.ID})
 	if err != nil || res.Turns[0].Status != store.StatusCancelled {
 		t.Fatalf("%+v %v", res, err)
@@ -521,23 +513,7 @@ func TestNewWriteTurnWaitsForAConcurrentReconcileOfTheCrashedHolder(t *testing.T
 	killRunner(t, a.Turn)
 
 	// Another process is reconciling A: it holds A's session lock for a while.
-	st, _ := store.Open(e.Data)
-	var lock *store.Lock
-	for deadline := time.Now().Add(5 * time.Second); lock == nil; time.Sleep(10 * time.Millisecond) {
-		l, ok, err := st.TryLockSession(a.Session.ID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if ok {
-			lock = l
-		} else if time.Now().After(deadline) {
-			t.Fatal("the killed runner never released its lock")
-		}
-	}
-	go func() {
-		time.Sleep(500 * time.Millisecond)
-		lock.Close()
-	}()
+	holdSessionLock(t, e, a.Session.ID, 500*time.Millisecond)
 	b, err := tryStart(nil, e, "", sc{Record: rec, Final: "ok"}, perm(policy.WorkspaceWrite))
 	if err != nil {
 		t.Fatalf("new write turn failed: %v", err)

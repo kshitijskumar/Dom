@@ -130,23 +130,7 @@ func TestContinueWaitsOutAReconcileOfACrashedRunner(t *testing.T) {
 	killRunner(t, t2)
 
 	// Another process is mid-reconcile: it holds the session lock for a moment.
-	st, _ := store.Open(e.Data)
-	var lock *store.Lock
-	for deadline := time.Now().Add(5 * time.Second); lock == nil; time.Sleep(10 * time.Millisecond) {
-		l, ok, err := st.TryLockSession(r.Session.ID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if ok {
-			lock = l
-		} else if time.Now().After(deadline) {
-			t.Fatal("the killed runner never released the lock")
-		}
-	}
-	go func() {
-		time.Sleep(400 * time.Millisecond)
-		lock.Close()
-	}()
+	holdSessionLock(t, e, r.Session.ID, 400*time.Millisecond)
 	t3, err := e.Engine.ContinueSession(ctx(), engine.ContinueRequest{SessionID: r.Session.ID, Prompt: sc{Final: "after"}.JSON()})
 	if err != nil {
 		t.Fatalf("continue failed instead of waiting out the reconcile: %v", err)
