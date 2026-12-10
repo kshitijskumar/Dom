@@ -3,10 +3,10 @@ package engine
 import (
 	"context"
 	"errors"
-	"github.com/kshitijskumar/dom/internal/errs"
 	"time"
 
 	"github.com/kshitijskumar/dom/internal/config"
+	"github.com/kshitijskumar/dom/internal/errs"
 	"github.com/kshitijskumar/dom/internal/store"
 )
 

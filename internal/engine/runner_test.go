@@ -2,7 +2,6 @@ package engine_test
 
 import (
 	"bufio"
-	"github.com/kshitijskumar/dom/internal/errs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,6 +11,7 @@ import (
 	"time"
 
 	"github.com/kshitijskumar/dom/internal/engine"
+	"github.com/kshitijskumar/dom/internal/errs"
 	"github.com/kshitijskumar/dom/internal/platform"
 	"github.com/kshitijskumar/dom/internal/policy"
 	"github.com/kshitijskumar/dom/internal/store"

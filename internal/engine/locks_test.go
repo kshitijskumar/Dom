@@ -1,11 +1,11 @@
 package engine_test
 
 import (
-	"github.com/kshitijskumar/dom/internal/errs"
 	"testing"
 	"time"
 
 	"github.com/kshitijskumar/dom/internal/engine"
+	"github.com/kshitijskumar/dom/internal/errs"
 	"github.com/kshitijskumar/dom/internal/policy"
 	"github.com/kshitijskumar/dom/internal/store"
 	"github.com/kshitijskumar/dom/internal/testutil"

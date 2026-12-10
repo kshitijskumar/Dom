@@ -2,8 +2,8 @@ package engine
 
 import (
 	"context"
-	"github.com/kshitijskumar/dom/internal/errs"
 
+	"github.com/kshitijskumar/dom/internal/errs"
 	"github.com/kshitijskumar/dom/internal/store"
 )
 
