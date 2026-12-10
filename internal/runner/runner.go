@@ -23,6 +23,7 @@ import (
 )
 
 const (
+	maxParseLine     = 1 << 20 // longest stdout line handed to the parser
 	stderrTailMax    = 64 << 10
 	failureDetailMax = 2 << 10
 	progressEvery    = time.Second
@@ -164,14 +165,26 @@ func (r *run) execute() error {
 	go func() {
 		defer readers.Done()
 		br := bufio.NewReader(outR)
+		var line []byte
+		tooLong := false
 		for {
-			line, err := br.ReadBytes('\n')
-			if len(line) > 0 {
-				logLine(line)
+			chunk, err := br.ReadSlice('\n')
+			logLine(chunk) // the raw log keeps every byte
+			if !tooLong {
+				line = append(line, chunk...)
+				if len(line) > maxParseLine {
+					tooLong, line = true, nil // an over-long line is not parsed
+				}
+			}
+			if err == bufio.ErrBufferFull {
+				continue
+			}
+			if !tooLong && len(line) > 0 {
 				r.mu.Lock()
 				r.parser.Feed(bytes.TrimRight(line, "\r\n"))
 				r.mu.Unlock()
 			}
+			line, tooLong = line[:0], false
 			if err != nil {
 				return
 			}

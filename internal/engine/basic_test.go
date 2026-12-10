@@ -395,3 +395,17 @@ func TestTurnStatsRecorded(t *testing.T) {
 		t.Fatalf("stats %+v", w.Turn.Stats)
 	}
 }
+
+func TestHugeStdoutLineIsLoggedButNotParsed(t *testing.T) {
+	e := testutil.NewEnv(t)
+	huge := strings.Repeat("x", 3<<20)
+	r := start(t, e, nil, "", sc{Out: []string{huge}, Final: "still fine"})
+	w := wait(t, e.Engine, r.Session.ID, r.Turn.TurnID)
+	if w.Turn.Status != store.StatusCompleted || w.Output.Content != "still fine" {
+		t.Fatalf("%+v", w)
+	}
+	st, err := os.Stat(w.Turn.TranscriptPath)
+	if err != nil || st.Size() < int64(len(huge)) {
+		t.Fatalf("raw log lost bytes: %v %v", st, err)
+	}
+}
