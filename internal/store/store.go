@@ -41,6 +41,15 @@ const (
 	StatusCancelled TurnStatus = "cancelled"
 )
 
+// Failure reasons recorded by the engine and runner. Adapters add
+// provider.FailureResumeBroken and provider.FailureCLIError.
+const (
+	FailureRunnerCrashed   = "runner_crashed"
+	FailureSpawnFailed     = "spawn_failed"
+	FailureCLIStartFailed  = "cli_start_failed"
+	FailureUnknownProvider = "unknown_provider"
+)
+
 // Terminal reports whether the turn has ended.
 func (s TurnStatus) Terminal() bool { return s != StatusRunning && s != "" }
 

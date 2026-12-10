@@ -16,6 +16,12 @@ import (
 // the requested permission tier.
 var ErrTierUnsupported = errors.New("permission tier not supported by this provider")
 
+// Failure reasons ClassifyFailure may return.
+const (
+	FailureResumeBroken = "resume_broken"
+	FailureCLIError     = "cli_error"
+)
+
 // Adapter encapsulates one provider CLI.
 type Adapter interface {
 	Name() string
@@ -30,7 +36,7 @@ type Adapter interface {
 	// r.ProviderSessionID is set. A tier the CLI cannot enforce is an error.
 	BuildCommand(r CommandRequest) (Command, error)
 	NewParser() OutputParser
-	// ClassifyFailure returns "resume_broken" or "cli_error".
+	// ClassifyFailure returns FailureResumeBroken or FailureCLIError.
 	ClassifyFailure(exitCode int, stderrTail []byte, r Result) string
 }
 

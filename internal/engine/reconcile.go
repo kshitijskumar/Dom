@@ -38,7 +38,7 @@ func (e *Engine) reconcileLocked(sid string) {
 	if e.st.Cancelled(sid, t.TurnNumber) {
 		t.Finish(store.StatusCancelled, "", "", now)
 	} else {
-		t.Finish(store.StatusFailed, "runner_crashed", "", now)
+		t.Finish(store.StatusFailed, store.FailureRunnerCrashed, "", now)
 	}
 	if err := e.st.SaveTurn(t); err != nil {
 		return

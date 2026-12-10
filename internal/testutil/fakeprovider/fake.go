@@ -80,9 +80,9 @@ func (a *Adapter) NewParser() provider.OutputParser { return &parser{} }
 // ClassifyFailure reports resume_broken for the fake CLI's resume failure.
 func (a *Adapter) ClassifyFailure(exitCode int, stderrTail []byte, r provider.Result) string {
 	if bytes.Contains(stderrTail, []byte("resume_broken")) {
-		return "resume_broken"
+		return provider.FailureResumeBroken
 	}
-	return "cli_error"
+	return provider.FailureCLIError
 }
 
 type parser struct {

@@ -92,7 +92,7 @@ func (r *run) execute() error {
 	}
 	adapter, ok := r.reg[t.Provider]
 	if !ok || len(t.Command) == 0 {
-		return r.finish(store.StatusFailed, "unknown_provider", "no adapter registered for "+t.Provider)
+		return r.finish(store.StatusFailed, store.FailureUnknownProvider, "no adapter registered for "+t.Provider)
 	}
 	r.parser = adapter.NewParser()
 
@@ -102,7 +102,7 @@ func (r *run) execute() error {
 	if t.StdinFromPrompt {
 		in, err := os.Open(r.st.PromptPath(t.SessionID, t.TurnNumber))
 		if err != nil {
-			return r.finish(store.StatusFailed, "cli_start_failed", err.Error())
+			return r.finish(store.StatusFailed, store.FailureCLIStartFailed, err.Error())
 		}
 		defer in.Close()
 		cli.Stdin = in
@@ -131,7 +131,7 @@ func (r *run) execute() error {
 		errW.Close()
 		outR.Close()
 		errR.Close()
-		return r.finish(store.StatusFailed, "cli_start_failed", err.Error())
+		return r.finish(store.StatusFailed, store.FailureCLIStartFailed, err.Error())
 	}
 	outW.Close()
 	errW.Close()
