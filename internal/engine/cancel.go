@@ -112,9 +112,7 @@ func (e *Engine) cancelOne(ctx context.Context, t store.Turn) store.Turn {
 	_ = e.st.SetCancelMarker(sid, t.TurnNumber)
 	// A free session lock means the runner is dead: settle the turn
 	// without signalling a pid that may have been reused.
-	if lock, ok, _ := e.st.TryLockSession(sid); ok {
-		e.reconcileLocked(sid)
-		lock.Close()
+	if e.reconcile(sid) {
 		return e.reload(t)
 	}
 	// Signal only the process that is still the runner we recorded; a reused

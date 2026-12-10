@@ -7,18 +7,20 @@ import (
 )
 
 // reconcile settles a session whose latest turn says running but whose
-// runner is gone. A held session lock means a live runner: nothing to do.
-func (e *Engine) reconcile(sid string) {
+// runner is gone. It reports false only when a held session lock shows a
+// live runner (or the lock cannot be taken), so there was nothing to settle.
+func (e *Engine) reconcile(sid string) bool {
 	t, err := e.latestTurn(sid)
 	if err != nil || t.Status != store.StatusRunning {
-		return
+		return true
 	}
 	lock, ok, err := e.st.TryLockSession(sid)
 	if err != nil || !ok {
-		return
+		return false
 	}
 	defer lock.Close()
 	e.reconcileLocked(sid)
+	return true
 }
 
 // reconcileLocked is the body of reconcile; the caller holds the session lock.
