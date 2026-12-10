@@ -11,6 +11,7 @@ import (
 	"github.com/kshitijskumar/dom/internal/engine"
 	"github.com/kshitijskumar/dom/internal/errs"
 	"github.com/kshitijskumar/dom/internal/policy"
+	"github.com/kshitijskumar/dom/internal/provider"
 	"github.com/kshitijskumar/dom/internal/store"
 	"github.com/kshitijskumar/dom/internal/testutil"
 	"github.com/kshitijskumar/dom/internal/testutil/fakeprovider"
@@ -382,5 +383,15 @@ func TestWaitUsesConfiguredDefaultWaitSeconds(t *testing.T) {
 	}
 	if took := time.Since(begin); w.Turn.Status != store.StatusRunning || took < 800*time.Millisecond || took > 3*time.Second {
 		t.Fatalf("status %s after %v", w.Turn.Status, took)
+	}
+}
+
+func TestTurnStatsRecorded(t *testing.T) {
+	e := testutil.NewEnv(t)
+	want := provider.Stats{InputTokens: 120, OutputTokens: 45, CostUSD: 0.25}
+	r := start(t, e, nil, "", sc{Final: "ok", Stats: &want})
+	w := wait(t, e.Engine, r.Session.ID, r.Turn.TurnID)
+	if w.Turn.Stats == nil || *w.Turn.Stats != want {
+		t.Fatalf("stats %+v", w.Turn.Stats)
 	}
 }
