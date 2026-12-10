@@ -128,42 +128,25 @@ func (a *Agy) BuildCommand(r provider.CommandRequest) (provider.Command, error) 
 		}
 		perms.Allow = []string{"read_file(*)"}
 		perms.Deny = []string{"write_file(*)", "command(*)", "execute_url(*)", "download_url(*)"}
-		if r.AllowDelegation {
-			perms.Allow = append(perms.Allow, "mcp(dom)")
-		} else {
-			perms.Deny = append(perms.Deny, "mcp(dom)")
-		}
-		settingsJSON, err := json.Marshal(agySettings{Permissions: perms})
-		if err != nil {
-			return provider.Command{}, err
-		}
-		args = append(args, "--settings", string(settingsJSON))
 	case policy.WorkspaceWrite:
 		perms.Allow = []string{"read_file(*)", "command(*)"}
-		if r.AllowDelegation {
-			perms.Allow = append(perms.Allow, "mcp(dom)")
-		} else {
-			perms.Deny = []string{"mcp(dom)"}
-		}
-		settingsJSON, err := json.Marshal(agySettings{Permissions: perms})
-		if err != nil {
-			return provider.Command{}, err
-		}
-		args = append(args, "--mode", "accept-edits", "--sandbox", "--settings", string(settingsJSON))
+		args = append(args, "--mode", "accept-edits", "--sandbox")
 	case policy.FullAccess:
-		if r.AllowDelegation {
-			perms.Allow = []string{"mcp(dom)"}
-		} else {
-			perms.Deny = []string{"mcp(dom)"}
-		}
-		settingsJSON, err := json.Marshal(agySettings{Permissions: perms})
-		if err != nil {
-			return provider.Command{}, err
-		}
-		args = append(args, "--dangerously-skip-permissions", "--settings", string(settingsJSON))
+		args = append(args, "--dangerously-skip-permissions")
 	default:
 		return provider.Command{}, fmt.Errorf("unsupported permission tier %q: %w", r.Permissions, provider.ErrTierUnsupported)
 	}
+
+	if r.AllowDelegation {
+		perms.Allow = append(perms.Allow, "mcp(dom)")
+	} else {
+		perms.Deny = append(perms.Deny, "mcp(dom)")
+	}
+	settingsJSON, err := json.Marshal(agySettings{Permissions: perms})
+	if err != nil {
+		return provider.Command{}, err
+	}
+	args = append(args, "--settings", string(settingsJSON))
 
 	args = append(args, "--print="+string(promptBytes))
 	return provider.Command{Args: args, StdinFromPrompt: false}, nil
