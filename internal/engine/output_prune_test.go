@@ -150,3 +150,60 @@ func TestLazyPruneIgnoresCallerContext(t *testing.T) {
 		t.Fatal("a cancelled first caller spent the lazy prune")
 	}
 }
+
+func TestPruneRemovesLeftoverSessionDirs(t *testing.T) {
+	e := testutil.NewEnv(t)
+	st, err := store.Open(e.Data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mk := func(age time.Duration) string {
+		sid, _ := store.NewSessionID()
+		if err := st.CreateSession(sid); err != nil {
+			t.Fatal(err)
+		}
+		at := time.Now().Add(-age)
+		os.Chtimes(st.SessionDir(sid), at, at)
+		return sid
+	}
+	stale, fresh, locked := mk(2*time.Hour), mk(5*time.Minute), mk(2*time.Hour)
+	l, ok, err := st.TryLockSession(locked)
+	if err != nil || !ok {
+		t.Fatalf("%v %v", ok, err)
+	}
+	defer l.Close()
+	os.Chtimes(st.SessionDir(locked), time.Now().Add(-2*time.Hour), time.Now().Add(-2*time.Hour))
+
+	removed, err := e.Engine.Prune(ctx())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(removed) != 1 || removed[0] != stale {
+		t.Fatalf("removed %v", removed)
+	}
+	if sessionDirExists(e, stale) || !sessionDirExists(e, fresh) || !sessionDirExists(e, locked) {
+		t.Fatal("wrong leftover directories pruned")
+	}
+}
+
+func TestPruneRemovesDanglingCwdMarkers(t *testing.T) {
+	e := testutil.NewEnv(t)
+	st, _ := store.Open(e.Data)
+	ghost, _ := store.NewSessionID()
+	if err := st.AddCwdIndex(e.Cwd, ghost); err != nil {
+		t.Fatal(err)
+	}
+	live := start(t, e, nil, "", sc{})
+	wait(t, e.Engine, live.Session.ID, live.Turn.TurnID)
+	if _, err := e.Engine.Prune(ctx()); err != nil {
+		t.Fatal(err)
+	}
+	ids, _ := st.SessionIDsByCwd(e.Cwd)
+	if len(ids) != 1 || ids[0] != live.Session.ID {
+		t.Fatalf("markers after prune: %v", ids)
+	}
+	// The cwd directory and its lock file stay.
+	if _, ok, _, err := st.TryLockCwd(e.Cwd); err != nil || !ok {
+		t.Fatalf("cwd lock: %v %v", ok, err)
+	}
+}

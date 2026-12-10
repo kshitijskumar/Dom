@@ -336,6 +336,36 @@ func (s *Store) RemoveSession(sess Session) error {
 	return os.RemoveAll(s.SessionDir(sess.ID))
 }
 
+// SessionDirAge returns how long ago the session directory was last modified.
+func (s *Store) SessionDirAge(sid string) (time.Duration, error) {
+	st, err := os.Stat(s.SessionDir(sid))
+	if err != nil {
+		return 0, err
+	}
+	return time.Since(st.ModTime()), nil
+}
+
+// RemoveDanglingCwdMarkers deletes every cwd marker whose session directory
+// no longer exists. The cwd directories and their write locks stay.
+func (s *Store) RemoveDanglingCwdMarkers() {
+	cwds, err := os.ReadDir(filepath.Join(s.root, "cwds"))
+	if err != nil {
+		return
+	}
+	for _, c := range cwds {
+		dir := filepath.Join(s.root, "cwds", c.Name(), "sessions")
+		ents, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, e := range ents {
+			if _, err := os.Stat(s.SessionDir(e.Name())); errors.Is(err, fs.ErrNotExist) {
+				os.Remove(filepath.Join(dir, e.Name()))
+			}
+		}
+	}
+}
+
 // Turns.
 
 // PrepareTurn creates the turn directory.
