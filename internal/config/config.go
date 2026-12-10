@@ -64,6 +64,16 @@ func Seconds(n int) time.Duration {
 	return time.Duration(n) * time.Second
 }
 
+// RetentionTTL is retention_days as a Duration, capped so that very large
+// values mean "keep for a very long time" rather than overflowing.
+func (c Config) RetentionTTL() time.Duration {
+	days := c.RetentionDays
+	if days > MaxSeconds/(24*3600) {
+		days = MaxSeconds / (24 * 3600)
+	}
+	return time.Duration(days) * 24 * time.Hour
+}
+
 // Load reads path onto the defaults. A missing file yields the defaults.
 // The file is never written.
 func Load(path string) (Config, error) {

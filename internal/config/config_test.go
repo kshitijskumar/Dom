@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kshitijskumar/dom/internal/config"
 	"github.com/kshitijskumar/dom/internal/policy"
@@ -133,5 +134,17 @@ func TestSecondsDoesNotOverflow(t *testing.T) {
 	}
 	if config.Seconds(25).Seconds() != 25 {
 		t.Fatal("small values must be exact")
+	}
+}
+
+func TestRetentionTTLDoesNotOverflow(t *testing.T) {
+	c := config.Default()
+	c.RetentionDays = 1000000
+	if c.RetentionTTL() < 365*24*time.Hour {
+		t.Fatalf("huge retention_days produced %v", c.RetentionTTL())
+	}
+	c.RetentionDays = 30
+	if c.RetentionTTL() != 30*24*time.Hour {
+		t.Fatalf("got %v", c.RetentionTTL())
 	}
 }

@@ -221,3 +221,14 @@ func TestPruneRemovesDanglingCwdMarkers(t *testing.T) {
 		t.Fatalf("cwd lock: %v %v", ok, err)
 	}
 }
+
+func TestPruneKeepsSessionsWithHugeRetention(t *testing.T) {
+	e := testutil.NewEnv(t, func(o *testutil.Options) { o.ConfigExtra = "retention_days = 1000000\n" })
+	r := start(t, e, nil, "", sc{})
+	wait(t, e.Engine, r.Session.ID, r.Turn.TurnID)
+	future := e.NewEngine(testutil.Options{Now: func() time.Time { return time.Now().Add(400 * 24 * time.Hour) }})
+	removed, err := future.Prune(ctx())
+	if err != nil || len(removed) != 0 || !sessionDirExists(e, r.Session.ID) {
+		t.Fatalf("removed %v err %v", removed, err)
+	}
+}

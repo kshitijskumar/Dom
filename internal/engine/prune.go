@@ -17,7 +17,7 @@ func (e *Engine) Prune(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	ttl := time.Duration(e.cfg.RetentionDays) * 24 * time.Hour
+	ttl := e.cfg.RetentionTTL()
 	var removed []string
 	for _, id := range ids {
 		if ctx.Err() != nil {
