@@ -44,14 +44,14 @@ func TestCeilingOrchestratorVersusLeaf(t *testing.T) {
 	childCwd := e.Dir("child")
 
 	// A read-only orchestrator granted a workspace-write ceiling may start a writer.
-	orch := start(t, e, nil, "", sc{Delegate: delegateTo(child, childCwd, "workspace-write")}, func(r *engine.StartRequest) {
+	orch := start(t, e, nil, "", sc{Delegate: delegateTo(child, childCwd, policy.WorkspaceWrite)}, func(r *engine.StartRequest) {
 		r.MaxChildPermission = policy.WorkspaceWrite
 	})
 	if w := wait(t, e.Engine, orch.Session.ID, orch.Turn.TurnID); w.Output.Content != "OK:child-ran" {
 		t.Fatalf("orchestrator: %q", w.Output.Content)
 	}
 	// A default read-only leaf may not.
-	leaf := start(t, e, nil, "", sc{Delegate: delegateTo(child, childCwd, "workspace-write")})
+	leaf := start(t, e, nil, "", sc{Delegate: delegateTo(child, childCwd, policy.WorkspaceWrite)})
 	if w := wait(t, e.Engine, leaf.Session.ID, leaf.Turn.TurnID); w.Output.Content != "ERR:above_ceiling" {
 		t.Fatalf("leaf: %q", w.Output.Content)
 	}
@@ -64,7 +64,7 @@ func TestDepthChainPropagatesEnv(t *testing.T) {
 	hop := func(i int, next string) string {
 		s := sc{Record: recs[i]}
 		if next != "" {
-			s.Delegate = delegateTo(next, cwd, "")
+			s.Delegate = delegateTo(next, cwd, policy.TierUnset)
 		}
 		return s.JSON()
 	}

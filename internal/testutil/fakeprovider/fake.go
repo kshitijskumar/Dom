@@ -156,12 +156,12 @@ type Script struct {
 
 // Delegate makes the fake CLI call the engine as a nested caller.
 type Delegate struct {
-	Prompt      string `json:"prompt"` // a Script as JSON
-	Cwd         string `json:"cwd"`
-	Model       string `json:"model"`
-	Permissions string `json:"permissions,omitempty"`
-	MaxChild    string `json:"max_child,omitempty"`
-	Async       bool   `json:"async,omitempty"` // do not wait for the child
+	Prompt      string      `json:"prompt"` // a Script as JSON
+	Cwd         string      `json:"cwd"`
+	Model       string      `json:"model"`
+	Permissions policy.Tier `json:"permissions,omitempty"`
+	MaxChild    policy.Tier `json:"max_child,omitempty"`
+	Async       bool        `json:"async,omitempty"` // do not wait for the child
 }
 
 // JSON encodes the script.

@@ -145,7 +145,7 @@ func loadTurn(t *testing.T, turn store.Turn) store.Turn {
 
 func itoa(n int) string { return strconv.Itoa(n) }
 
-func delegateTo(prompt, cwd, perm string) *fakeprovider.Delegate {
+func delegateTo(prompt, cwd string, perm policy.Tier) *fakeprovider.Delegate {
 	return &fakeprovider.Delegate{Prompt: prompt, Cwd: cwd, Model: "fake-fast", Permissions: perm}
 }
 

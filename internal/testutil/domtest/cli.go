@@ -16,7 +16,6 @@ import (
 
 	"github.com/kshitijskumar/dom/internal/engine"
 	"github.com/kshitijskumar/dom/internal/errs"
-	"github.com/kshitijskumar/dom/internal/policy"
 	"github.com/kshitijskumar/dom/internal/store"
 	"github.com/kshitijskumar/dom/internal/testutil/fakeprovider"
 )
@@ -178,11 +177,9 @@ func delegate(d *fakeprovider.Delegate) string {
 	if err != nil {
 		return "ERR:open:" + err.Error()
 	}
-	perm, _ := policy.ParseTier(d.Permissions)
-	maxChild, _ := policy.ParseTier(d.MaxChild)
 	res, err := e.StartSession(ctx, engine.StartRequest{
 		Prompt: d.Prompt, Cwd: d.Cwd, Model: d.Model,
-		Permissions: perm, MaxChildPermission: maxChild,
+		Permissions: d.Permissions, MaxChildPermission: d.MaxChild,
 	})
 	if err != nil {
 		if ee, ok := err.(*errs.Error); ok {
