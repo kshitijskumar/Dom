@@ -175,6 +175,8 @@ func (e *Engine) ContinueSession(ctx context.Context, req ContinueRequest) (stor
 		return store.Turn{}, err
 	}
 	defer lock.Close()
+	// The runner may have died after the reconcile above and before the lock.
+	e.reconcileLocked(sess.ID)
 	sess, err = e.loadSession(sess.ID) // pruned while we waited?
 	if err != nil {
 		return store.Turn{}, err
