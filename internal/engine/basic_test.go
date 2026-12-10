@@ -338,7 +338,7 @@ func TestResumeReportingNewProviderSessionID(t *testing.T) {
 		}
 		return wait(t, e.Engine, r.Session.ID, turn.TurnID).Turn
 	}
-	if tr := run(sc{ReportID: "psid-renewed"}); tr.Status != store.StatusCompleted {
+	if tr := run(sc{ReportID: "psid-renewed", ResumeMarker: true}); tr.Status != store.StatusCompleted {
 		t.Fatalf("%+v", tr)
 	}
 	if got := providerID(); got != "psid-renewed" || got == first {
@@ -349,5 +349,25 @@ func TestResumeReportingNewProviderSessionID(t *testing.T) {
 	}
 	if got := providerID(); got != "psid-renewed" {
 		t.Fatalf("failed turn replaced the id: %q", got)
+	}
+}
+
+func TestSilentFreshStartOnResumeFailsExplicitly(t *testing.T) {
+	e := testutil.NewEnv(t)
+	r := start(t, e, nil, "", sc{})
+	wait(t, e.Engine, r.Session.ID, r.Turn.TurnID)
+	before, _ := e.Engine.GetSession(ctx(), r.Session.ID)
+	// The CLI exits 0 with a brand-new session id and no sign it resumed.
+	turn, err := e.Engine.ContinueSession(ctx(), engine.ContinueRequest{SessionID: r.Session.ID, Prompt: sc{ReportID: "psid-fresh", Final: "from scratch"}.JSON()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := wait(t, e.Engine, r.Session.ID, turn.TurnID)
+	if w.Turn.Status != store.StatusFailed || w.Turn.FailureReason != errs.ReasonResumeBroken || !strings.Contains(w.Turn.FailureDetail, "psid-fresh") {
+		t.Fatalf("%+v", w.Turn)
+	}
+	after, _ := e.Engine.GetSession(ctx(), r.Session.ID)
+	if after.Session.ProviderSessionID != before.Session.ProviderSessionID {
+		t.Fatalf("stored id changed to %q", after.Session.ProviderSessionID)
 	}
 }

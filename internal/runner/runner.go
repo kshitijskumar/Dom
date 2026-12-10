@@ -98,6 +98,11 @@ func (r *run) execute() error {
 		return r.finish(store.StatusFailed, errs.ReasonUnknownProvider, "no adapter registered for "+t.Provider)
 	}
 	r.parser = adapter.NewParser()
+	sess, err := r.st.LoadSession(t.SessionID)
+	if err != nil {
+		return err
+	}
+	prevID := sess.ProviderSessionID // "" on a first turn
 
 	cli := exec.Command(t.Command[0], t.Command[1:]...)
 	cli.Dir = t.Cwd
@@ -245,13 +250,20 @@ loop:
 		return r.finish(status, "", "")
 	}
 	code := exitCode(waitErr)
-	if code == 0 {
-		return r.finish(store.StatusCompleted, "", "")
-	}
 	r.mu.Lock()
 	tail := append([]byte(nil), r.stderrTail...)
 	res := r.parser.Result()
+	var resumeErr error
+	if code == 0 && prevID != "" {
+		resumeErr = r.parser.CheckResume(prevID)
+	}
 	r.mu.Unlock()
+	if code == 0 {
+		if resumeErr != nil {
+			return r.finish(store.StatusFailed, errs.ReasonResumeBroken, resumeErr.Error())
+		}
+		return r.finish(store.StatusCompleted, "", "")
+	}
 	reason := adapter.ClassifyFailure(code, tail, res)
 	if len(tail) > failureDetailMax {
 		tail = tail[len(tail)-failureDetailMax:]
