@@ -64,25 +64,8 @@ func (a *Agy) checkReadOnlyCap(ctx context.Context, binary string) error {
 }
 
 func (a *Agy) CheckReady(ctx context.Context, binary string) error {
-	bin, err := a.FindBinary(binary)
-	if err != nil {
-		return err
-	}
-	if err := a.checkReadOnlyCap(ctx, bin); err != nil {
-		return err
-	}
-	stdout, stderr, code, err := runProbe(ctx, bin, "login", "--status")
-	if code == -1 && err != nil {
-		return fmt.Errorf("agy auth status probe failed: %w", err)
-	}
-	if err != nil || code != 0 {
-		detail := strings.TrimSpace(string(stderr))
-		if detail == "" {
-			detail = strings.TrimSpace(string(stdout))
-		}
-		return fmt.Errorf("agy is not authenticated (exit %d: %s); run `agy login`", code, detail)
-	}
-	return nil
+	_, err := checkReadyAuth(ctx, "agy", binary, "agy login", a.checkReadOnlyCap, "login", "--status")
+	return err
 }
 
 type agySettings struct {

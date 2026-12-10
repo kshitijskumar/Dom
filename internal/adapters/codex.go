@@ -73,25 +73,8 @@ func (c *Codex) checkReadOnlyCap(ctx context.Context, binary string) error {
 }
 
 func (c *Codex) CheckReady(ctx context.Context, binary string) error {
-	bin, err := c.FindBinary(binary)
-	if err != nil {
-		return err
-	}
-	if err := c.checkReadOnlyCap(ctx, bin); err != nil {
-		return err
-	}
-	stdout, stderr, code, err := runProbe(ctx, bin, "login", "status")
-	if code == -1 && err != nil {
-		return fmt.Errorf("codex auth status probe failed: %w", err)
-	}
-	if err != nil || code != 0 {
-		detail := strings.TrimSpace(string(stderr))
-		if detail == "" {
-			detail = strings.TrimSpace(string(stdout))
-		}
-		return fmt.Errorf("codex is not authenticated (exit %d: %s); run `codex login`", code, detail)
-	}
-	return nil
+	_, err := checkReadyAuth(ctx, "codex", binary, "codex login", c.checkReadOnlyCap, "login", "status")
+	return err
 }
 
 func (c *Codex) BuildCommand(r provider.CommandRequest) (provider.Command, error) {

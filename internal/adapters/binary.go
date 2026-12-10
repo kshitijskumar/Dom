@@ -107,6 +107,28 @@ func runProbe(ctx context.Context, binary string, args ...string) (stdout, stder
 	return outBuf.Bytes(), errBuf.Bytes(), -1, err
 }
 
+func checkReadyAuth(ctx context.Context, name, override, loginHint string, checkCap func(context.Context, string) error, authArgs ...string) ([]byte, error) {
+	bin, err := findBinary(name, override, nil)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkCap(ctx, bin); err != nil {
+		return nil, err
+	}
+	stdout, stderr, code, err := runProbe(ctx, bin, authArgs...)
+	if code == -1 && err != nil {
+		return nil, fmt.Errorf("%s auth status probe failed: %w", name, err)
+	}
+	if err != nil || code != 0 {
+		detail := strings.TrimSpace(string(stderr))
+		if detail == "" {
+			detail = strings.TrimSpace(string(stdout))
+		}
+		return nil, fmt.Errorf("%s is not authenticated (exit %d: %s); run `%s`", name, code, detail, loginHint)
+	}
+	return stdout, nil
+}
+
 type capKey struct {
 	path    string
 	modTime int64

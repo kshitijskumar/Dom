@@ -58,23 +58,9 @@ func (c *Claude) checkReadOnlyCap(ctx context.Context, binary string) error {
 }
 
 func (c *Claude) CheckReady(ctx context.Context, binary string) error {
-	bin, err := c.FindBinary(binary)
+	stdout, err := checkReadyAuth(ctx, "claude", binary, "claude auth login", c.checkReadOnlyCap, "auth", "status")
 	if err != nil {
 		return err
-	}
-	if err := c.checkReadOnlyCap(ctx, bin); err != nil {
-		return err
-	}
-	stdout, stderr, code, err := runProbe(ctx, bin, "auth", "status")
-	if code == -1 && err != nil {
-		return fmt.Errorf("claude auth status probe failed: %w", err)
-	}
-	if err != nil || code != 0 {
-		detail := strings.TrimSpace(string(stderr))
-		if detail == "" {
-			detail = strings.TrimSpace(string(stdout))
-		}
-		return fmt.Errorf("claude is not authenticated (exit %d: %s); run `claude auth login`", code, detail)
 	}
 	var status struct {
 		LoggedIn bool `json:"loggedIn"`
