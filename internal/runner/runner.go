@@ -199,9 +199,7 @@ func (r *run) execute() error {
 				logLine(buf[:n])
 				r.mu.Lock()
 				r.stderrTail = append(r.stderrTail, buf[:n]...)
-				if len(r.stderrTail) > stderrTailMax {
-					r.stderrTail = append([]byte(nil), r.stderrTail[len(r.stderrTail)-stderrTailMax:]...)
-				}
+				r.stderrTail = lastN(r.stderrTail, stderrTailMax)
 				r.mu.Unlock()
 			}
 			if err != nil {
@@ -278,10 +276,16 @@ loop:
 		return r.finish(store.StatusCompleted, "", "")
 	}
 	reason := adapter.ClassifyFailure(code, tail, res)
-	if len(tail) > failureDetailMax {
-		tail = tail[len(tail)-failureDetailMax:]
-	}
+	tail = lastN(tail, failureDetailMax)
 	return r.finish(store.StatusFailed, reason, fmt.Sprintf("exit code %d: %s", code, tail))
+}
+
+// lastN returns the final n bytes of b (all of it when shorter).
+func lastN(b []byte, n int) []byte {
+	if len(b) <= n {
+		return b
+	}
+	return append([]byte(nil), b[len(b)-n:]...)
 }
 
 func exitCode(err error) int {
