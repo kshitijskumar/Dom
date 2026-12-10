@@ -113,7 +113,7 @@ func (e *Engine) StartSession(ctx context.Context, req StartRequest) (StartResul
 	// Lock before session.json exists so a concurrent prune skips us.
 	lock, ok, err := e.st.TryLockSession(sid)
 	if err != nil || !ok {
-		os.RemoveAll(e.st.SessionDir(sid))
+		e.st.RemoveSessionDir(sid)
 		if err == nil {
 			err = errors.New("new session lock unexpectedly held")
 		}
@@ -134,7 +134,7 @@ func (e *Engine) StartSession(ctx context.Context, req StartRequest) (StartResul
 		LastActivityAt:     now,
 	}
 	if err := e.st.AddCwdIndex(cwd, sid); err != nil {
-		os.RemoveAll(e.st.SessionDir(sid))
+		e.st.RemoveSessionDir(sid)
 		return StartResult{}, err
 	}
 	turn, err := e.launchTurn(launchSpec{

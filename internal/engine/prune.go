@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"errors"
-	"os"
 	"time"
 
 	"github.com/kshitijskumar/dom/internal/store"
@@ -67,5 +66,5 @@ func (e *Engine) pruneLeftover(id string) bool {
 	if _, err := e.st.LoadSession(id); !errors.Is(err, store.ErrNotFound) {
 		return false
 	}
-	return os.RemoveAll(e.st.SessionDir(id)) == nil
+	return e.st.RemoveSessionDir(id) == nil
 }

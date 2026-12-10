@@ -328,7 +328,12 @@ func (s *Store) SessionIDsByCwd(cwd string) ([]string, error) {
 // RemoveSession deletes the session directory and its cwd marker.
 func (s *Store) RemoveSession(sess Session) error {
 	s.RemoveCwdIndex(sess.Cwd, sess.ID)
-	return os.RemoveAll(s.SessionDir(sess.ID))
+	return s.RemoveSessionDir(sess.ID)
+}
+
+// RemoveSessionDir deletes a session directory and everything in it.
+func (s *Store) RemoveSessionDir(sid string) error {
+	return os.RemoveAll(s.SessionDir(sid))
 }
 
 // SessionDirAge returns how long ago the session directory was last modified.
