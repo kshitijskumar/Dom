@@ -323,48 +323,58 @@ func (e *Engine) launchTurn(l launchSpec) (store.Turn, error) {
 	return turn, nil
 }
 
-// lockSession takes the session lock, retrying briefly when the holder's
-// turn has already finished (the OS frees the lock a moment after exit).
-func (e *Engine) lockSession(sid string) (*store.Lock, error) {
+// retryLock calls try until it gets the lock. A refused lock whose holder's
+// turn has already finished is retried briefly, because the OS frees the
+// lock a moment after the runner's final write; otherwise busy() is returned.
+func retryLock(try func() (*store.Lock, bool, error), holderFinished func() bool, busy func() error) (*store.Lock, error) {
 	deadline := time.Now().Add(lockRetryFor)
 	for {
-		lock, ok, err := e.st.TryLockSession(sid)
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil, errf(CodeNotFound, "session not found")
-		}
+		lock, ok, err := try()
 		if err != nil {
 			return nil, err
 		}
 		if ok {
 			return lock, nil
 		}
-		active, _ := e.latestTurn(sid)
-		if !active.Status.Terminal() || time.Now().After(deadline) {
-			holder := &store.LockHolder{SessionID: sid, TurnID: active.TurnID}
-			return nil, &Error{Code: CodeSessionBusy, Message: "session has an active turn", Holder: holder}
+		if !holderFinished() || time.Now().After(deadline) {
+			return nil, busy()
 		}
 		time.Sleep(lockRetryEvery)
 	}
 }
 
-// lockCwd takes the cwd write lock with the same release-lag tolerance.
+// lockSession takes the session lock.
+func (e *Engine) lockSession(sid string) (*store.Lock, error) {
+	return retryLock(
+		func() (*store.Lock, bool, error) {
+			l, ok, err := e.st.TryLockSession(sid)
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil, false, errf(CodeNotFound, "session not found")
+			}
+			return l, ok, err
+		},
+		func() bool { t, _ := e.latestTurn(sid); return t.Status.Terminal() },
+		func() error {
+			t, _ := e.latestTurn(sid)
+			return &Error{Code: CodeSessionBusy, Message: "session has an active turn",
+				Holder: &store.LockHolder{SessionID: sid, TurnID: t.TurnID}}
+		})
+}
+
+// lockCwd takes the cwd write lock.
 func (e *Engine) lockCwd(cwd string) (*store.Lock, error) {
-	deadline := time.Now().Add(lockRetryFor)
-	for {
-		lock, ok, holder, err := e.st.TryLockCwd(cwd)
-		if err != nil {
-			return nil, err
-		}
-		if ok {
-			return lock, nil
-		}
-		t, terr := e.loadTurnByID(holder.TurnID)
-		if (terr != nil || !t.Status.Terminal()) || time.Now().After(deadline) {
+	var holder store.LockHolder
+	return retryLock(
+		func() (*store.Lock, bool, error) {
+			l, ok, h, err := e.st.TryLockCwd(cwd)
+			holder = h
+			return l, ok, err
+		},
+		func() bool { t, err := e.loadTurnByID(holder.TurnID); return err == nil && t.Status.Terminal() },
+		func() error {
 			h := holder
-			return nil, &Error{Code: CodeWriteLocked, Message: "another write turn holds this cwd", Holder: &h}
-		}
-		time.Sleep(lockRetryEvery)
-	}
+			return &Error{Code: CodeWriteLocked, Message: "another write turn holds this cwd", Holder: &h}
+		})
 }
 
 func (e *Engine) loadSession(sid string) (store.Session, error) {
