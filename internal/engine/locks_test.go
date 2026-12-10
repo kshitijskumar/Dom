@@ -173,3 +173,25 @@ func TestWriteLockWaitsOutAHolderThatHasNotRecordedItself(t *testing.T) {
 	}
 	wait(t, e.Engine, r.Session.ID, r.Turn.TurnID)
 }
+
+func TestWriteLockIgnoresAHolderNamingAPrunedTurn(t *testing.T) {
+	e := testutil.NewEnv(t)
+	st, _ := store.Open(e.Data)
+	lock, ok, _, err := st.TryLockCwd(e.Cwd)
+	if err != nil || !ok {
+		t.Fatalf("%v %v", ok, err)
+	}
+	ghost, _ := store.NewSessionID()
+	if err := st.WriteHolder(e.Cwd, store.LockHolder{SessionID: ghost, TurnID: store.TurnID(ghost, 1)}); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		lock.Close()
+	}()
+	r, err := tryStart(nil, e, "", sc{Final: "ok"}, perm(policy.WorkspaceWrite))
+	if err != nil {
+		t.Fatalf("spurious write_locked blaming a deleted session: %v", err)
+	}
+	wait(t, e.Engine, r.Session.ID, r.Turn.TurnID)
+}

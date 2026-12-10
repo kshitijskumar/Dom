@@ -443,6 +443,9 @@ func (e *Engine) lockCwd(cwd string) (*store.Lock, error) {
 				return true // a first holder that has not recorded itself yet
 			}
 			t, err := e.loadTurnByID(held.TurnID)
+			if errors.Is(err, store.ErrNotFound) {
+				return true // the named turn was pruned or never written
+			}
 			return err == nil && (t.Status.Terminal() || (t.Status == store.StatusRunning && !runnerAlive(t)))
 		},
 		func() error {
