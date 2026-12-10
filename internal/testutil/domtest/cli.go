@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -93,7 +94,14 @@ func fakeCLI(args []string) int {
 		exec.Command(self, "sleeper", "--ignore-term", "--seconds", "120").Start()
 	}
 	if sc.Linger {
-		exec.Command(self, "sleeper", "--seconds", "120").Start()
+		// Outside the CLI's process group and holding its stdout/stderr, so
+		// only the runner's drain deadline can stop it holding the turn open.
+		c := exec.Command(self, "sleeper", "--seconds", "120")
+		c.Stdout, c.Stderr = os.Stdout, os.Stderr
+		c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		if c.Start() == nil && sc.LingerPid != "" {
+			os.WriteFile(sc.LingerPid, []byte(strconv.Itoa(c.Process.Pid)), 0o600)
+		}
 	}
 	if sc.Ready != "" {
 		os.WriteFile(sc.Ready, nil, 0o600)

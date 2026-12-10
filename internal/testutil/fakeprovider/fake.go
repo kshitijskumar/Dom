@@ -148,7 +148,8 @@ type Script struct {
 	Heartbeat    string          `json:"heartbeat,omitempty"`     // append a line here every 20ms
 	Ready        string          `json:"ready,omitempty"`         // created once the CLI is running
 	Grandchild   bool            `json:"grandchild,omitempty"`    // spawn a SIGTERM-ignoring child in the group
-	Linger       bool            `json:"linger,omitempty"`        // spawn a child holding stdout, then exit
+	Linger       bool            `json:"linger,omitempty"`        // spawn a child in its own session that keeps stdout open, then exit
+	LingerPid    string          `json:"linger_pid,omitempty"`    // file receiving the lingering child's pid
 	Delegate     *Delegate       `json:"delegate,omitempty"`
 	Stats        *provider.Stats `json:"stats,omitempty"`
 }

@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -269,16 +270,36 @@ func TestCancelAfterRunnerCrashSendsNoSignal(t *testing.T) {
 
 func TestLingeringStdoutHolderDoesNotHoldTurnOpen(t *testing.T) {
 	e := testutil.NewEnv(t, func(o *testutil.Options) { o.ConfigExtra = "default_timeout_seconds = 60\n" })
-	r := start(t, e, nil, "", sc{Linger: true, Final: "kept"})
+	pidFile := tempFile(t)
+	// The lingering child sits in its own session, outside the CLI's group, and
+	// keeps the CLI's stdout open: only the runner's drain deadline releases the turn.
+	r := start(t, e, nil, "", sc{Linger: true, LingerPid: pidFile, Final: "kept"})
+	t.Cleanup(func() {
+		if b, err := os.ReadFile(pidFile); err == nil {
+			if pid, err := strconv.Atoi(string(b)); err == nil {
+				syscall.Kill(pid, syscall.SIGKILL)
+			}
+		}
+	})
 	begin := time.Now()
-	w := wait(t, e.Engine, r.Session.ID, r.Turn.TurnID)
+	w, err := e.Engine.WaitTurn(ctx(), engine.WaitRequest{SessionID: r.Session.ID, TurnID: r.Turn.TurnID, WaitSeconds: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if w.Turn.Status != store.StatusCompleted || w.Output.Content != "kept" {
-		t.Fatalf("%+v", w)
+		t.Fatalf("turn did not finish while a child held stdout: %+v", w.Turn)
 	}
-	if time.Since(begin) > 10*time.Second {
-		t.Fatalf("turn held open for %v", time.Since(begin))
+	if took := time.Since(begin); took < 1500*time.Millisecond {
+		t.Fatalf("finished in %v: the child was not holding stdout open", took)
 	}
-	waitGone(t, w.Turn.CLIPgid)
+	b, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatalf("no lingering child was started: %v", err)
+	}
+	pid, _ := strconv.Atoi(string(b))
+	if err := syscall.Kill(pid, 0); err != nil {
+		t.Fatalf("the lingering child is gone, so the drain path was not exercised: %v", err)
+	}
 }
 
 func TestCancelTurnHonoursContext(t *testing.T) {
