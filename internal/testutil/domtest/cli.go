@@ -18,6 +18,18 @@ import (
 	"github.com/kshitijskumar/dom/internal/testutil/fakeprovider"
 )
 
+// openEngine opens an engine that re-executes this binary as its runner.
+func openEngine() (*engine.Engine, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	return engine.Open(engine.Options{
+		Registry:   fakeprovider.Registry(&fakeprovider.Adapter{}),
+		RunnerPath: self,
+	})
+}
+
 func emit(v map[string]any) {
 	b, _ := json.Marshal(v)
 	fmt.Println(string(b))
@@ -144,11 +156,7 @@ func heartbeat(path string) {
 // dom from inside its CLI would, and returns a summary of the outcome.
 func delegate(d *fakeprovider.Delegate) string {
 	ctx := context.Background()
-	self, _ := os.Executable()
-	e, err := engine.Open(engine.Options{
-		Registry:   fakeprovider.Registry(&fakeprovider.Adapter{}),
-		RunnerPath: self,
-	})
+	e, err := openEngine()
 	if err != nil {
 		return "ERR:open:" + err.Error()
 	}
@@ -203,11 +211,7 @@ func startAndExit(args []string) int {
 	if len(args) != 2 {
 		return 2
 	}
-	self, _ := os.Executable()
-	e, err := engine.Open(engine.Options{
-		Registry:   fakeprovider.Registry(&fakeprovider.Adapter{}),
-		RunnerPath: self,
-	})
+	e, err := openEngine()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
