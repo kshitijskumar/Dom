@@ -109,7 +109,24 @@ func TryLock(f *os.File) (bool, error) {
 	}
 }
 
-// SetCloseOnExec marks an inherited descriptor close-on-exec.
-func SetCloseOnExec(fd int) {
-	syscall.CloseOnExec(fd)
+// PassLocks hands lock files to cmd's child; the child sees them as
+// descriptors 3, 4, ... and gets them through InheritedLocks.
+func PassLocks(cmd *exec.Cmd, locks ...*os.File) {
+	cmd.ExtraFiles = append(cmd.ExtraFiles, locks...)
+}
+
+// firstInheritedFd is where os/exec places ExtraFiles.
+const firstInheritedFd = 3
+
+// InheritedLocks returns the n lock files passed with PassLocks, marked
+// close-on-exec so the provider CLI never inherits them. The caller must keep
+// the files referenced for as long as the locks should be held.
+func InheritedLocks(n int) []*os.File {
+	files := make([]*os.File, 0, n)
+	for i := 0; i < n; i++ {
+		fd := firstInheritedFd + i
+		syscall.CloseOnExec(fd)
+		files = append(files, os.NewFile(uintptr(fd), "inherited-lock"))
+	}
+	return files
 }

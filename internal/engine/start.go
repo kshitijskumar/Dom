@@ -329,10 +329,12 @@ func (e *Engine) launchTurn(l launchSpec) (store.Turn, error) {
 	runner := exec.Command(e.opts.RunnerPath, "_run-turn",
 		"--data-dir", e.st.Root(), "--session", sess.ID, "--turn", strconv.Itoa(n))
 	runner.Env = policy.ChildEnv(os.Environ(), depth, sess.ID, ceiling)
-	runner.ExtraFiles = []*os.File{l.lock.File()}
+	locks := []*os.File{l.lock.File()}
 	if cwdLock != nil {
-		runner.ExtraFiles = append(runner.ExtraFiles, cwdLock.File())
+		locks = append(locks, cwdLock.File())
 	}
+	platform.PassLocks(runner, locks...)
+	runner.Args = append(runner.Args, "--locks", strconv.Itoa(len(locks)))
 	platform.DetachRunner(runner)
 	if err := runner.Start(); err != nil {
 		now := e.opts.Now()

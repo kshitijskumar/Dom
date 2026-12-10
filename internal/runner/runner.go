@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"sync"
 	"time"
 
@@ -27,19 +28,13 @@ const (
 	drainTimeout     = 2 * time.Second
 )
 
-// Inherited lock descriptors: the session lock and, for write turns, the
-// cwd lock. They must not leak into the CLI.
-const (
-	sessionLockFd = 3
-	cwdLockFd     = 4
-)
-
 // Main runs one turn and returns the process exit code.
 func Main(args []string, reg provider.Registry) int {
 	fs := flag.NewFlagSet("_run-turn", flag.ContinueOnError)
 	dataDir := fs.String("data-dir", "", "data directory")
 	sid := fs.String("session", "", "session id")
 	turnNo := fs.Int("turn", 0, "turn number")
+	locks := fs.Int("locks", 0, "number of inherited lock files")
 	if err := fs.Parse(args); err != nil || *dataDir == "" || *sid == "" || *turnNo < 1 {
 		fmt.Fprintln(os.Stderr, "usage: _run-turn --data-dir D --session S --turn N")
 		return 2
@@ -47,8 +42,9 @@ func Main(args []string, reg provider.Registry) int {
 
 	cancelCh := make(chan os.Signal, 1)
 	platform.NotifyCancel(cancelCh)
-	platform.SetCloseOnExec(sessionLockFd)
-	platform.SetCloseOnExec(cwdLockFd)
+	// Held for the life of the process: the OS drops the locks when it exits.
+	held := platform.InheritedLocks(*locks)
+	defer runtime.KeepAlive(held)
 
 	st, err := store.Open(*dataDir)
 	if err != nil {
