@@ -11,7 +11,10 @@ import (
 
 // cancelSettleExtra is how long a cancelled runner gets beyond the CLI grace
 // period to write its final state.
-const cancelSettleExtra = 5 * time.Second
+const (
+	cancelSettleExtra = 5 * time.Second
+	cancelPollEvery   = 20 * time.Millisecond
+)
 
 // CancelRequest cancels a turn; the zero value cascades to descendants.
 type CancelRequest struct {
@@ -129,7 +132,7 @@ func (e *Engine) cancelOne(ctx context.Context, t store.Turn) store.Turn {
 			return cur
 		}
 		e.reconcile(sid) // the runner may have died on the signal
-		time.Sleep(lockRetryEvery)
+		time.Sleep(cancelPollEvery)
 	}
 	return e.reload(t)
 }
