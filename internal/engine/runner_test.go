@@ -492,3 +492,49 @@ func TestCancelOfAnOlderFinishedTurnDoesNotCascade(t *testing.T) {
 		t.Fatalf("%+v %v", res, err)
 	}
 }
+
+func TestNewWriteTurnWaitsForAConcurrentReconcileOfTheCrashedHolder(t *testing.T) {
+	e := testutil.NewEnv(t)
+	beat, rec := tempFile(t), tempFile(t)
+	ready := tempFile(t)
+	a := start(t, e, nil, "", sc{Ready: ready, SleepMs: 60000, Heartbeat: beat}, perm(policy.WorkspaceWrite))
+	waitFile(t, ready)
+	killRunner(t, a.Turn)
+
+	// Another process is reconciling A: it holds A's session lock for a while.
+	st, _ := store.Open(e.Data)
+	var lock *store.Lock
+	for deadline := time.Now().Add(5 * time.Second); lock == nil; time.Sleep(10 * time.Millisecond) {
+		l, ok, err := st.TryLockSession(a.Session.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ok {
+			lock = l
+		} else if time.Now().After(deadline) {
+			t.Fatal("the killed runner never released its lock")
+		}
+	}
+	go func() {
+		time.Sleep(500 * time.Millisecond)
+		lock.Close()
+	}()
+	b, err := tryStart(nil, e, "", sc{Record: rec, Final: "ok"}, perm(policy.WorkspaceWrite))
+	if err != nil {
+		t.Fatalf("new write turn failed: %v", err)
+	}
+	wait(t, e.Engine, b.Session.ID, b.Turn.TurnID)
+	started := records(t, rec)[0].Start
+	data, _ := os.ReadFile(beat)
+	var last int64
+	for _, l := range strings.Fields(string(data)) {
+		var n int64
+		for _, c := range l {
+			n = n*10 + int64(c-'0')
+		}
+		last = n
+	}
+	if last == 0 || last >= started {
+		t.Fatalf("the orphan was still writing (%d) when the new CLI started (%d)", last, started)
+	}
+}

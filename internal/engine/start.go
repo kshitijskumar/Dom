@@ -266,10 +266,8 @@ func (e *Engine) launchTurn(l launchSpec) (store.Turn, error) {
 		defer cwdLock.Close()
 		prev := e.st.ReadHolder(sess.Cwd)
 		if prev.SessionID != "" && prev.SessionID != sess.ID {
-			if pt, perr := e.loadTurnByID(prev.TurnID); perr == nil && pt.Status == store.StatusRunning {
-				// The previous holder's runner is gone (we hold the lock):
-				// kill its orphaned CLI before ours starts.
-				e.reconcile(prev.SessionID)
+			if err := e.settleCrashedHolder(prev); err != nil {
+				return store.Turn{}, err
 			}
 		}
 	}
@@ -384,6 +382,29 @@ func runnerAlive(t store.Turn) bool {
 	}
 	id, err := platform.ProcessIdentity(t.RunnerPID)
 	return err == nil && id == t.RunnerIdentity
+}
+
+// settleCrashedHolder makes sure the previous cwd holder's turn is no longer
+// running, so its orphaned CLI is dead before ours starts. We hold the cwd
+// lock, so that holder's runner is gone; if another process is mid-reconcile
+// it keeps the session lock for a moment, so wait it out. When it does not
+// settle in time the new turn is refused rather than started beside an orphan.
+func (e *Engine) settleCrashedHolder(prev store.LockHolder) error {
+	deadline := time.Now().Add(lockRetryFor)
+	for {
+		pt, err := e.loadTurnByID(prev.TurnID)
+		if err != nil || pt.Status != store.StatusRunning {
+			return nil
+		}
+		e.reconcile(prev.SessionID)
+		if pt, err = e.loadTurnByID(prev.TurnID); err != nil || pt.Status != store.StatusRunning {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return &errs.Error{Code: errs.CodeWriteLocked, Message: "the previous write turn in this cwd is still being cleaned up", Holder: holder(prev)}
+		}
+		time.Sleep(lockRetryEvery)
+	}
 }
 
 // lockSession takes the session lock. It also retries while the holder is
