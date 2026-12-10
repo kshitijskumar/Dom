@@ -13,8 +13,7 @@ import (
 
 // Codex is the provider.Adapter for Codex CLI (codex).
 type Codex struct {
-	capCache  capabilityCache
-	extraDirs []string
+	capCache capabilityCache
 }
 
 // NewCodex returns a new Codex CLI provider adapter.
@@ -44,7 +43,7 @@ func (c *Codex) Resolve(model string, e policy.Effort) (string, policy.Effort, e
 }
 
 func (c *Codex) FindBinary(override string) (string, error) {
-	return findBinary("codex", override, c.extraDirs)
+	return findBinary("codex", override, nil)
 }
 
 func (c *Codex) checkReadOnlyCap(ctx context.Context, binary string) error {

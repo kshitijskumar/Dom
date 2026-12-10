@@ -17,8 +17,7 @@ const agyMaxPromptBytes = 120 << 10 // stay safely below Linux's 128 KiB MAX_ARG
 
 // Agy is the provider.Adapter for Antigravity (agy).
 type Agy struct {
-	capCache  capabilityCache
-	extraDirs []string
+	capCache capabilityCache
 }
 
 // NewAgy returns a new Antigravity provider adapter.
@@ -42,7 +41,7 @@ func (a *Agy) Resolve(model string, e policy.Effort) (string, policy.Effort, err
 }
 
 func (a *Agy) FindBinary(override string) (string, error) {
-	return findBinary("agy", override, a.extraDirs)
+	return findBinary("agy", override, nil)
 }
 
 func (a *Agy) checkReadOnlyCap(ctx context.Context, binary string) error {

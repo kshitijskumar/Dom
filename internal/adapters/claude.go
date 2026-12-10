@@ -14,8 +14,7 @@ import (
 
 // Claude is the provider.Adapter for Claude Code (claude).
 type Claude struct {
-	capCache  capabilityCache
-	extraDirs []string
+	capCache capabilityCache
 }
 
 // NewClaude returns a new Claude Code provider adapter.
@@ -36,7 +35,7 @@ func (c *Claude) Resolve(model string, e policy.Effort) (string, policy.Effort, 
 }
 
 func (c *Claude) FindBinary(override string) (string, error) {
-	return findBinary("claude", override, c.extraDirs)
+	return findBinary("claude", override, nil)
 }
 
 func (c *Claude) checkReadOnlyCap(ctx context.Context, binary string) error {
