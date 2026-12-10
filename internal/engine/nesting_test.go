@@ -1,6 +1,7 @@
 package engine_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/kshitijskumar/dom/internal/engine"
@@ -105,6 +106,14 @@ func TestDepthChainPropagatesEnv(t *testing.T) {
 		inv := records(t, recs[i])[0]
 		if inv.Env["DOM_DEPTH"] != string(rune('1'+i)) || inv.Env["DOM_PARENT_SESSION_ID"] != byDepth[i+1] {
 			t.Errorf("hop %d env: %v", i+1, inv.Env)
+		}
+		// The CLI may delegate only while its own depth is below max_depth.
+		wantDelegation := "--delegation true"
+		if i == 2 {
+			wantDelegation = "--delegation false"
+		}
+		if !strings.Contains(strings.Join(inv.Args, " "), wantDelegation) {
+			t.Errorf("hop %d args %v, want %q", i+1, inv.Args, wantDelegation)
 		}
 	}
 }
