@@ -270,14 +270,22 @@ loop:
 	}
 	r.mu.Unlock()
 	if code == 0 {
+		if res.ErrorDetail != "" {
+			reason := adapter.ClassifyFailure(code, tail, res)
+			return r.finish(store.StatusFailed, reason, string(lastN([]byte(res.ErrorDetail), failureDetailMax)))
+		}
 		if resumeErr != nil {
 			return r.finish(store.StatusFailed, errs.ReasonResumeBroken, resumeErr.Error())
 		}
 		return r.finish(store.StatusCompleted, "", "")
 	}
 	reason := adapter.ClassifyFailure(code, tail, res)
-	tail = lastN(tail, failureDetailMax)
-	return r.finish(store.StatusFailed, reason, fmt.Sprintf("exit code %d: %s", code, tail))
+	detailBytes := tail
+	if res.ErrorDetail != "" {
+		detailBytes = []byte(res.ErrorDetail)
+	}
+	detailBytes = lastN(detailBytes, failureDetailMax)
+	return r.finish(store.StatusFailed, reason, fmt.Sprintf("exit code %d: %s", code, detailBytes))
 }
 
 // lastN returns the final n bytes of b (all of it when shorter).

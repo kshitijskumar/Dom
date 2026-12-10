@@ -1,0 +1,245 @@
+package adapters
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+var (
+	mockBuildOnce sync.Once
+	mockBuildDir  string
+	mockBuildBin  string
+	mockBuildErr  error
+)
+
+func buildMockCLI(t testing.TB) string {
+	t.Helper()
+	mockBuildOnce.Do(func() {
+		mockBuildDir, mockBuildErr = os.MkdirTemp("", "mockcli-bin-")
+		if mockBuildErr != nil {
+			return
+		}
+		mockBuildBin = filepath.Join(mockBuildDir, "mockcli")
+		cmd := exec.Command("go", "build", "-o", mockBuildBin, "./testdata/mockcli")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			mockBuildErr = &buildErr{err: err, out: string(out)}
+		}
+	})
+	if mockBuildErr != nil {
+		t.Fatalf("build mockcli: %v", mockBuildErr)
+	}
+	return mockBuildBin
+}
+
+type buildErr struct {
+	err error
+	out string
+}
+
+func (e *buildErr) Error() string { return e.err.Error() + "\n" + e.out }
+
+// copyMockAs copies mockcli into a fresh temp directory with the given name so
+// its path/mtime/size can be mutated independently per test.
+func copyMockAs(t testing.TB, name string) string {
+	t.Helper()
+	src := buildMockCLI(t)
+	data, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(dst, data, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return dst
+}
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if mockBuildDir != "" {
+		os.RemoveAll(mockBuildDir)
+	}
+	if domBuildDir != "" {
+		os.RemoveAll(domBuildDir)
+	}
+	os.Exit(code)
+}
+
+func TestFindBinaryPrecedenceAndErrors(t *testing.T) {
+	dir := t.TempDir()
+	overrideBin := filepath.Join(dir, "override-bin")
+	pathDir := filepath.Join(dir, "pathdir")
+	fallbackDir := filepath.Join(dir, "fallbackdir")
+	if err := os.MkdirAll(pathDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(fallbackDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	writeExec := func(p string) {
+		if err := os.WriteFile(p, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeExec(overrideBin)
+	pathBin := filepath.Join(pathDir, "testcli-unique-dom")
+	writeExec(pathBin)
+	fallbackBin := filepath.Join(fallbackDir, "testcli-unique-dom")
+	writeExec(fallbackBin)
+
+	// 1. Explicit override wins over PATH and fallback dirs.
+	t.Setenv("PATH", pathDir)
+	got, err := findBinary("testcli-unique-dom", overrideBin, []string{fallbackDir})
+	if err != nil {
+		t.Fatalf("override lookup failed: %v", err)
+	}
+	if got != overrideBin {
+		t.Fatalf("got %q, want %q", got, overrideBin)
+	}
+
+	// 2. Invalid/non-executable override fails immediately without falling back to PATH.
+	nonExec := filepath.Join(dir, "not-exec")
+	if err := os.WriteFile(nonExec, []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{filepath.Join(dir, "does-not-exist"), nonExec, dir} {
+		if got, err := findBinary("testcli-unique-dom", bad, []string{fallbackDir}); err == nil {
+			t.Fatalf("expected error for bad override %q, got %q", bad, got)
+		} else if !strings.Contains(err.Error(), "[providers.testcli-unique-dom] binary") {
+			t.Errorf("error %q missing config override hint", err)
+		}
+	}
+
+	// 3. PATH lookup succeeds when override is empty.
+	got, err = findBinary("testcli-unique-dom", "", []string{fallbackDir})
+	if err != nil {
+		t.Fatalf("PATH lookup failed: %v", err)
+	}
+	if got != pathBin {
+		t.Fatalf("got %q, want %q", got, pathBin)
+	}
+
+	// 4. Fallback directory lookup succeeds when PATH is empty (GUI Desktop scenario).
+	t.Setenv("PATH", "")
+	got, err = findBinary("testcli-unique-dom", "", []string{fallbackDir})
+	if err != nil {
+		t.Fatalf("fallback lookup failed: %v", err)
+	}
+	if got != fallbackBin {
+		t.Fatalf("got %q, want %q", got, fallbackBin)
+	}
+
+	// 5. Missing binary returns actionable error naming override config key.
+	_, err = findBinary("missing-dom-cli-xyz", "", nil)
+	if err == nil {
+		t.Fatal("expected error for missing binary")
+	}
+	if !strings.Contains(err.Error(), "[providers.missing-dom-cli-xyz] binary") {
+		t.Errorf("missing binary error %q does not name config override", err)
+	}
+}
+
+func TestCapabilityCacheHitInvalidateAndNoCacheOnError(t *testing.T) {
+	bin := copyMockAs(t, "claude")
+	countFile := filepath.Join(t.TempDir(), "count.txt")
+	t.Setenv("MOCKCLI_HELP_COUNT_FILE", countFile)
+
+	readCount := func() int {
+		b, err := os.ReadFile(countFile)
+		if err != nil {
+			return 0
+		}
+		lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+		if len(lines) == 1 && lines[0] == "" {
+			return 0
+		}
+		return len(lines)
+	}
+
+	c := NewClaude()
+
+	// First call executes probe.
+	if err := c.checkReadOnlyCap(context.Background(), bin); err != nil {
+		t.Fatalf("first check failed: %v", err)
+	}
+	if got := readCount(); got != 1 {
+		t.Fatalf("probe count = %d, want 1", got)
+	}
+
+	// Second call hits cache.
+	if err := c.checkReadOnlyCap(context.Background(), bin); err != nil {
+		t.Fatalf("second check failed: %v", err)
+	}
+	if got := readCount(); got != 1 {
+		t.Fatalf("probe count after cache hit = %d, want 1", got)
+	}
+
+	// Mutating mtime invalidates cache.
+	future := time.Now().Add(2 * time.Second)
+	if err := os.Chtimes(bin, future, future); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.checkReadOnlyCap(context.Background(), bin); err != nil {
+		t.Fatalf("post-chtimes check failed: %v", err)
+	}
+	if got := readCount(); got != 2 {
+		t.Fatalf("probe count after mtime change = %d, want 2", got)
+	}
+
+	// Non-zero exit error must NOT be cached.
+	future = future.Add(2 * time.Second)
+	if err := os.Chtimes(bin, future, future); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("MOCKCLI_HELP_EXIT", "1")
+	if err := c.checkReadOnlyCap(context.Background(), bin); err == nil {
+		t.Fatal("expected error on non-zero --help exit")
+	}
+	if got := readCount(); got != 3 {
+		t.Fatalf("probe count after error = %d, want 3", got)
+	}
+	t.Setenv("MOCKCLI_HELP_EXIT", "")
+	if err := c.checkReadOnlyCap(context.Background(), bin); err != nil {
+		t.Fatalf("expected recovery after transient error, got: %v", err)
+	}
+	if got := readCount(); got != 4 {
+		t.Fatalf("probe count after recovery = %d, want 4", got)
+	}
+
+	// Timeout error must NOT be cached.
+	future = future.Add(2 * time.Second)
+	if err := os.Chtimes(bin, future, future); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("MOCKCLI_HELP_SLEEP_MS", "500")
+	ctxTimeout, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if err := c.checkReadOnlyCap(ctxTimeout, bin); err == nil {
+		t.Fatal("expected timeout error")
+	}
+	t.Setenv("MOCKCLI_HELP_SLEEP_MS", "")
+	if err := c.checkReadOnlyCap(context.Background(), bin); err != nil {
+		t.Fatalf("expected recovery after timeout, got: %v", err)
+	}
+
+	// Cancelled context must NOT be cached.
+	future = future.Add(2 * time.Second)
+	if err := os.Chtimes(bin, future, future); err != nil {
+		t.Fatal(err)
+	}
+	ctxCancelled, cancelNow := context.WithCancel(context.Background())
+	cancelNow()
+	if err := c.checkReadOnlyCap(ctxCancelled, bin); err == nil {
+		t.Fatal("expected cancelled context error")
+	}
+	if err := c.checkReadOnlyCap(context.Background(), bin); err != nil {
+		t.Fatalf("expected recovery after cancelled context, got: %v", err)
+	}
+}

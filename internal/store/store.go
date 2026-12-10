@@ -55,6 +55,7 @@ type Session struct {
 	Depth              int         `json:"depth"`
 	ParentSessionID    string      `json:"parent_session_id,omitempty"`
 	MaxChildPermission policy.Tier `json:"max_child_permission"`
+	DisableDelegation  bool        `json:"disable_delegation,omitempty"`
 	ProviderSessionID  string      `json:"provider_session_id,omitempty"`
 	TurnCount          int         `json:"turn_count"`
 	CreatedAt          time.Time   `json:"created_at"`
