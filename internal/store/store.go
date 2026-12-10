@@ -124,7 +124,7 @@ type Store struct {
 // Open creates the directory layout under root.
 func Open(root string) (*Store, error) {
 	s := &Store{root: root}
-	for _, d := range []string{root, s.sessionsDir(), filepath.Join(root, "cwds")} {
+	for _, d := range []string{root, s.sessionsDir(), s.cwdsDir()} {
 		if err := os.MkdirAll(d, dirPerm); err != nil {
 			return nil, err
 		}
@@ -202,7 +202,8 @@ func CwdHash(cwd string) string {
 	return hex.EncodeToString(h[:])
 }
 
-func (s *Store) cwdDir(cwd string) string { return filepath.Join(s.root, "cwds", CwdHash(cwd)) }
+func (s *Store) cwdsDir() string          { return filepath.Join(s.root, "cwds") }
+func (s *Store) cwdDir(cwd string) string { return filepath.Join(s.cwdsDir(), CwdHash(cwd)) }
 
 // WriteFileAtomic writes data via a temp file in the same directory, fsync
 // and rename.
@@ -349,12 +350,12 @@ func (s *Store) SessionDirAge(sid string) (time.Duration, error) {
 // RemoveDanglingCwdMarkers deletes every cwd marker whose session directory
 // no longer exists. The cwd directories and their write locks stay.
 func (s *Store) RemoveDanglingCwdMarkers() {
-	cwds, err := os.ReadDir(filepath.Join(s.root, "cwds"))
+	cwds, err := os.ReadDir(s.cwdsDir())
 	if err != nil {
 		return
 	}
 	for _, c := range cwds {
-		dir := filepath.Join(s.root, "cwds", c.Name(), "sessions")
+		dir := filepath.Join(s.cwdsDir(), c.Name(), "sessions")
 		ents, err := os.ReadDir(dir)
 		if err != nil {
 			continue
