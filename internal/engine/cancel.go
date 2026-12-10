@@ -28,8 +28,10 @@ type CancelResult struct {
 	Turns []store.Turn
 }
 
-// CancelTurn cancels a running turn and, by default, every active turn in
-// its descendant sessions. Cancelling a finished turn is a no-op.
+// CancelTurn cancels a running turn and, by default, every active turn in the
+// descendant sessions of its session. The cascade starts only from the
+// session's latest turn, running or finished (a timed-out parent's children
+// may still run). Cancelling an older finished turn changes nothing.
 func (e *Engine) CancelTurn(ctx context.Context, r CancelRequest) (CancelResult, error) {
 	// No reconcile first: a crashed runner's turn must settle as cancelled
 	// (the marker), not failed.
@@ -45,6 +47,9 @@ func (e *Engine) CancelTurn(ctx context.Context, r CancelRequest) (CancelResult,
 	}
 	if r.NoCascade {
 		return res, nil
+	}
+	if sess, err := e.loadSession(r.SessionID); err != nil || target.TurnNumber != sess.TurnCount {
+		return res, err
 	}
 	seen := map[string]bool{r.SessionID: true}
 	frontier := []string{r.SessionID}

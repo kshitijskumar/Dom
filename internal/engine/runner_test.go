@@ -454,3 +454,39 @@ func TestCancelUsesTheFiveSecondGrace(t *testing.T) {
 	}
 	waitGone(t, res.Turns[0].CLIPgid)
 }
+
+func TestCancelOfAnOlderFinishedTurnDoesNotCascade(t *testing.T) {
+	e := testutil.NewEnv(t)
+	first := start(t, e, nil, "", sc{Final: "one"})
+	wait(t, e.Engine, first.Session.ID, first.Turn.TurnID)
+	cwd := e.Dir("kids")
+	ready := []string{tempFile(t), tempFile(t)}
+	child := sc{Ready: ready[1], SleepMs: 60000}.JSON()
+	t2, err := e.Engine.ContinueSession(ctx(), engine.ContinueRequest{SessionID: first.Session.ID,
+		Prompt: sc{Ready: ready[0], SleepMs: 60000, Delegate: asyncDelegate(child, cwd)}.JSON()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFile(t, ready[0])
+	waitFile(t, ready[1])
+
+	res, err := e.Engine.CancelTurn(ctx(), engine.CancelRequest{SessionID: first.Session.ID, TurnID: first.Turn.TurnID})
+	if err != nil || len(res.Turns) != 1 || res.Turns[0].Status != store.StatusCompleted {
+		t.Fatalf("%+v %v", res, err)
+	}
+	ls, _ := e.Engine.ListSessions(ctx(), engine.ListFilter{})
+	for _, s := range ls {
+		if s.LatestStatus != store.StatusRunning && s.Session.ID != first.Session.ID {
+			t.Fatalf("child %s was cancelled by cancelling an older turn", s.Session.ID)
+		}
+	}
+	w, _ := e.Engine.WaitTurn(ctx(), engine.WaitRequest{SessionID: first.Session.ID, TurnID: t2.TurnID, WaitSeconds: 1})
+	if w.Turn.Status != store.StatusRunning {
+		t.Fatalf("the running turn was touched: %s", w.Turn.Status)
+	}
+	// Cancelling the latest turn still cascades.
+	res, err = e.Engine.CancelTurn(ctx(), engine.CancelRequest{SessionID: first.Session.ID})
+	if err != nil || len(res.Turns) != 2 {
+		t.Fatalf("%+v %v", res, err)
+	}
+}
