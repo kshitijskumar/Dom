@@ -292,7 +292,9 @@ func TestCancelTurnHonoursContext(t *testing.T) {
 	c, cancel := contextWithTimeout(300 * time.Millisecond)
 	defer cancel()
 	begin := time.Now()
-	e.Engine.CancelTurn(c, engine.CancelRequest{SessionID: r.Session.ID, NoCascade: true})
+	if _, err := e.Engine.CancelTurn(c, engine.CancelRequest{SessionID: r.Session.ID, NoCascade: true}); err == nil {
+		t.Fatal("an expired context was swallowed")
+	}
 	if took := time.Since(begin); took > 3*time.Second {
 		t.Fatalf("CancelTurn ignored its context for %v", took)
 	}

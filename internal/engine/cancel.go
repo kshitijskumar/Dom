@@ -46,7 +46,8 @@ func (e *Engine) CancelTurn(ctx context.Context, r CancelRequest) (CancelResult,
 		res.Turns = append(res.Turns, target)
 	}
 	if r.NoCascade {
-		return res, nil
+		// Same contract as the cascading path: a cancelled context is reported.
+		return res, ctx.Err()
 	}
 	if sess, err := e.loadSession(r.SessionID); err != nil || target.TurnNumber != sess.TurnCount {
 		return res, err
