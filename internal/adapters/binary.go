@@ -16,7 +16,7 @@ import (
 	"github.com/kshitijskumar/dom/internal/provider"
 )
 
-const defaultProbeTimeout = 5 * time.Second
+var defaultProbeTimeout = 5 * time.Second
 
 // defaultSearchDirs returns fallback directories checked when a binary is not
 // found on PATH (for example in GUI Desktop/IDE environments with minimal PATH).
@@ -89,11 +89,8 @@ func runProbe(ctx context.Context, binary string, args ...string) (stdout, stder
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, defaultProbeTimeout)
-		defer cancel()
-	}
+	ctx, cancel := context.WithTimeout(ctx, defaultProbeTimeout)
+	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, args...)
 	cmd.Stdin = nil
 	var outBuf, errBuf bytes.Buffer

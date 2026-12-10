@@ -283,3 +283,22 @@ func TestClassifyCommonAvoidsBare429FalsePositives(t *testing.T) {
 		}
 	}
 }
+
+func TestRunProbeCapsLongParentDeadline(t *testing.T) {
+	bin := copyMockAs(t, "claude")
+	t.Setenv("MOCKCLI_HELP_SLEEP_MS", "500")
+	orig := defaultProbeTimeout
+	defaultProbeTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { defaultProbeTimeout = orig })
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	start := time.Now()
+	_, _, _, err := runProbe(ctx, bin, "--help")
+	if err == nil {
+		t.Fatal("expected probe timeout under long parent deadline")
+	}
+	if elapsed := time.Since(start); elapsed > 400*time.Millisecond {
+		t.Fatalf("probe took %v, expected cap near %v", elapsed, defaultProbeTimeout)
+	}
+}
