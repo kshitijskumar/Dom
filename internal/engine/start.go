@@ -69,7 +69,7 @@ func (e *Engine) StartSession(ctx context.Context, req StartRequest) (StartResul
 	e.pruneOnce.Do(func() { _, _ = e.Prune(context.Background()) })
 
 	if req.Prompt == "" {
-		return StartResult{}, errf(CodeInvalidRequest, "prompt is required")
+		return StartResult{}, errNoPrompt()
 	}
 	cwd, err := canonicalDir(req.Cwd)
 	if err != nil {
@@ -86,24 +86,20 @@ func (e *Engine) StartSession(ctx context.Context, req StartRequest) (StartResul
 	if err := policy.CheckTier(tier, caller, e.cfg.AllowFullAccess); err != nil {
 		return StartResult{}, policyError(err)
 	}
-	if caller.Depth >= e.cfg.MaxDepth {
-		return StartResult{}, errf(CodeDepthExceeded, "delegation depth "+strconv.Itoa(caller.Depth)+" has reached max_depth "+strconv.Itoa(e.cfg.MaxDepth))
+	if err := e.checkDepth(caller); err != nil {
+		return StartResult{}, err
 	}
 	ceiling, err := policy.ChildCeiling(req.MaxChildPermission, tier, caller, e.cfg.AllowFullAccess)
 	if err != nil {
 		return StartResult{}, policyError(err)
 	}
 	requested := firstEffort(req.Effort, alias.Effort, e.cfg.DefaultEffort)
-	if !policy.ValidEffort(requested) {
-		return StartResult{}, errf(CodeInvalidRequest, "invalid effort "+strconv.Quote(string(requested)))
+	if err := checkEffort(requested); err != nil {
+		return StartResult{}, err
 	}
-	model, effective, err := adapter.Resolve(alias.Model, requested)
+	model, effective, binary, err := e.prepareProvider(adapter, alias.Provider, alias.Model, requested)
 	if err != nil {
-		return StartResult{}, errf(CodeInvalidRequest, err.Error())
-	}
-	binary, err := adapter.FindBinary(e.cfg.Providers[alias.Provider].Binary)
-	if err != nil {
-		return StartResult{}, errf(CodeBinaryNotFound, err.Error())
+		return StartResult{}, err
 	}
 
 	sid, err := store.NewSessionID()
@@ -158,14 +154,16 @@ func (e *Engine) ContinueSession(ctx context.Context, req ContinueRequest) (stor
 	if err != nil {
 		return store.Turn{}, errf(CodeInvalidCallerEnv, err.Error())
 	}
-	if caller.Depth >= e.cfg.MaxDepth {
-		return store.Turn{}, errf(CodeDepthExceeded, "delegation depth "+strconv.Itoa(caller.Depth)+" has reached max_depth "+strconv.Itoa(e.cfg.MaxDepth))
+	if err := e.checkDepth(caller); err != nil {
+		return store.Turn{}, err
 	}
 	if req.Prompt == "" {
-		return store.Turn{}, errf(CodeInvalidRequest, "prompt is required")
+		return store.Turn{}, errNoPrompt()
 	}
-	if req.Effort != "" && !policy.ValidEffort(req.Effort) {
-		return store.Turn{}, errf(CodeInvalidRequest, "invalid effort "+strconv.Quote(string(req.Effort)))
+	if req.Effort != "" {
+		if err := checkEffort(req.Effort); err != nil {
+			return store.Turn{}, err
+		}
 	}
 	sess, err := e.loadSession(req.SessionID)
 	if err != nil {
@@ -200,18 +198,43 @@ func (e *Engine) ContinueSession(ctx context.Context, req ContinueRequest) (stor
 		return store.Turn{}, errf(CodeUnknownProvider, "unknown provider "+strconv.Quote(sess.Provider))
 	}
 	requested := firstEffort(req.Effort, prev.RequestedEffort, e.cfg.DefaultEffort)
-	_, effective, err := adapter.Resolve(sess.Model, requested)
+	_, effective, binary, err := e.prepareProvider(adapter, sess.Provider, sess.Model, requested)
 	if err != nil {
-		return store.Turn{}, errf(CodeInvalidRequest, err.Error())
-	}
-	binary, err := adapter.FindBinary(e.cfg.Providers[sess.Provider].Binary)
-	if err != nil {
-		return store.Turn{}, errf(CodeBinaryNotFound, err.Error())
+		return store.Turn{}, err
 	}
 	return e.launchTurn(launchSpec{
 		sess: sess, lock: lock, adapter: adapter, binary: binary, tier: tier,
 		requested: requested, effective: effective, prompt: req.Prompt, caller: caller,
 	})
+}
+
+func errNoPrompt() error { return errf(CodeInvalidRequest, "prompt is required") }
+
+func (e *Engine) checkDepth(c policy.Caller) error {
+	if c.Depth >= e.cfg.MaxDepth {
+		return errf(CodeDepthExceeded, "delegation depth "+strconv.Itoa(c.Depth)+" has reached max_depth "+strconv.Itoa(e.cfg.MaxDepth))
+	}
+	return nil
+}
+
+func checkEffort(eff policy.Effort) error {
+	if !policy.ValidEffort(eff) {
+		return errf(CodeInvalidRequest, "invalid effort "+strconv.Quote(string(eff)))
+	}
+	return nil
+}
+
+// prepareProvider clamps model and effort through the adapter and finds the CLI.
+func (e *Engine) prepareProvider(a provider.Adapter, providerName, model string, requested policy.Effort) (string, policy.Effort, string, error) {
+	effModel, effective, err := a.Resolve(model, requested)
+	if err != nil {
+		return "", "", "", errf(CodeInvalidRequest, err.Error())
+	}
+	binary, err := a.FindBinary(e.cfg.Providers[providerName].Binary)
+	if err != nil {
+		return "", "", "", errf(CodeBinaryNotFound, err.Error())
+	}
+	return effModel, effective, binary, nil
 }
 
 // launchTurn starts the detached runner for the next turn. The caller keeps
