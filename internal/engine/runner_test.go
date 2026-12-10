@@ -520,9 +520,18 @@ func TestCancelWithAnExpiredContextDoesNotCascade(t *testing.T) {
 	if _, err := e.Engine.CancelTurn(c, engine.CancelRequest{SessionID: parent.Session.ID}); err == nil {
 		t.Fatal("an expired context was not reported")
 	}
+	// Cascading marks each descendant turn for cancellation before it signals
+	// it, so a marker, or any change of state, means the cascade ran.
+	time.Sleep(time.Second) // longer than the 200ms grace: a signalled runner would have finished
 	for sid, tr := range turns {
-		if sid != parent.Session.ID && !platform.GroupAlive(tr.CLIPgid) {
-			t.Fatalf("descendant %s was cancelled after the context expired", sid)
+		if sid == parent.Session.ID {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(e.Data, "sessions", sid, "turns", itoa(tr.TurnNumber), "cancel")); err == nil {
+			t.Fatalf("descendant %s was marked for cancellation after the context expired", sid)
+		}
+		if cur := loadTurn(t, tr); cur.Status != store.StatusRunning {
+			t.Fatalf("descendant %s is %s after the context expired", sid, cur.Status)
 		}
 	}
 	e.Engine.CancelTurn(ctx(), engine.CancelRequest{SessionID: parent.Session.ID})
