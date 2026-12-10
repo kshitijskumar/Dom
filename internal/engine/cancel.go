@@ -9,6 +9,10 @@ import (
 	"github.com/kshitijskumar/dom/internal/store"
 )
 
+// cancelSettleExtra is how long a cancelled runner gets beyond the CLI grace
+// period to write its final state.
+const cancelSettleExtra = 5 * time.Second
+
 // CancelRequest cancels a turn; the zero value cascades to descendants.
 type CancelRequest struct {
 	SessionID string
@@ -116,14 +120,14 @@ func (e *Engine) cancelOne(ctx context.Context, t store.Turn) store.Turn {
 	if cur := e.reload(t); cur.RunnerPID > 0 {
 		_ = platform.SignalCancel(cur.RunnerPID)
 	}
-	deadline := time.Now().Add(e.opts.Grace + 5*time.Second)
+	deadline := time.Now().Add(e.opts.Grace + cancelSettleExtra)
 	for time.Now().Before(deadline) && ctx.Err() == nil {
 		cur := e.reload(t)
 		if cur.Status.Terminal() {
 			return cur
 		}
 		e.reconcile(sid) // the runner may have died on the signal
-		time.Sleep(20 * time.Millisecond)
+		time.Sleep(lockRetryEvery)
 	}
 	return e.reload(t)
 }
