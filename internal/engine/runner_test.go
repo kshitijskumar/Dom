@@ -1,7 +1,6 @@
 package engine_test
 
 import (
-	"bufio"
 	"context"
 	"os"
 	"os/exec"
@@ -221,20 +220,7 @@ func TestStaleWriteHolderKilledBeforeNextWriteTurn(t *testing.T) {
 	}
 	wait(t, e.Engine, next.Session.ID, next.Turn.TurnID)
 	started := records(t, rec)[0].Start
-	f, err := os.Open(beat)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	var last int64
-	sc2 := bufio.NewScanner(f)
-	for sc2.Scan() {
-		var n int64
-		for _, c := range sc2.Text() {
-			n = n*10 + int64(c-'0')
-		}
-		last = n
-	}
+	last := lastHeartbeat(t, beat)
 	if last == 0 || last >= started {
 		t.Fatalf("orphan was still writing (%d) when the new CLI started (%d)", last, started)
 	}
@@ -520,15 +506,7 @@ func TestNewWriteTurnWaitsForAConcurrentReconcileOfTheCrashedHolder(t *testing.T
 	}
 	wait(t, e.Engine, b.Session.ID, b.Turn.TurnID)
 	started := records(t, rec)[0].Start
-	data, _ := os.ReadFile(beat)
-	var last int64
-	for _, l := range strings.Fields(string(data)) {
-		var n int64
-		for _, c := range l {
-			n = n*10 + int64(c-'0')
-		}
-		last = n
-	}
+	last := lastHeartbeat(t, beat)
 	if last == 0 || last >= started {
 		t.Fatalf("the orphan was still writing (%d) when the new CLI started (%d)", last, started)
 	}
