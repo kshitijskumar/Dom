@@ -132,12 +132,12 @@ func killRunner(t *testing.T, turn store.Turn) {
 
 func loadTurn(t *testing.T, turn store.Turn) store.Turn {
 	t.Helper()
-	var d store.Turn
-	b, err := os.ReadFile(filepath.Join(os.Getenv("XDG_DATA_HOME"), "dom", "sessions", turn.SessionID, "turns", itoa(turn.TurnNumber), "turn.json"))
+	st, err := store.Open(filepath.Join(os.Getenv("XDG_DATA_HOME"), "dom"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := json.Unmarshal(b, &d); err != nil {
+	d, err := st.LoadTurn(turn.SessionID, turn.TurnNumber)
+	if err != nil {
 		t.Fatal(err)
 	}
 	return d
