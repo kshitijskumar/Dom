@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/kshitijskumar/dom/internal/errs"
 )
 
 // Tier is a portable permission level.
@@ -104,21 +106,13 @@ func CallerFromEnv(getenv func(string) string) (Caller, error) {
 	return c, nil
 }
 
-// CodeError is returned by the checks below so callers can map the reason.
-type CodeError struct {
-	Code    string // "full_access_disabled" | "above_ceiling"
-	Message string
-}
-
-func (e *CodeError) Error() string { return e.Message }
-
 // CheckTier rejects a tier that config or the caller's ceiling forbids.
 func CheckTier(t Tier, c Caller, allowFull bool) error {
 	if t == FullAccess && !allowFull {
-		return &CodeError{"full_access_disabled", "full-access requires allow_full_access = true in the user config"}
+		return errs.New(errs.CodeFullAccessOff, "full-access requires allow_full_access = true in the user config")
 	}
 	if c.Ceiling > 0 && t > c.Ceiling {
-		return &CodeError{"above_ceiling", fmt.Sprintf("%s exceeds the caller's ceiling %s", t, c.Ceiling)}
+		return errs.New(errs.CodeAboveCeiling, fmt.Sprintf("%s exceeds the caller's ceiling %s", t, c.Ceiling))
 	}
 	return nil
 }

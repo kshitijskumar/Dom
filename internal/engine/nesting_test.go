@@ -1,6 +1,7 @@
 package engine_test
 
 import (
+	"github.com/kshitijskumar/dom/internal/errs"
 	"strings"
 	"testing"
 
@@ -22,7 +23,7 @@ func TestMalformedCallerEnvFailsClosed(t *testing.T) {
 	e := testutil.NewEnv(t)
 	for _, kv := range [][]string{{"DOM_DEPTH", "x"}, {"DOM_MAX_CHILD_PERMISSION", "root"}} {
 		eng := e.NewEngine(testutil.Options{Caller: map[string]string{kv[0]: kv[1]}})
-		if _, err := tryStart(eng, e, "", sc{}); code(err) != engine.CodeInvalidCallerEnv {
+		if _, err := tryStart(eng, e, "", sc{}); code(err) != errs.CodeInvalidCallerEnv {
 			t.Errorf("%v: got %v", kv, err)
 		}
 	}
@@ -31,10 +32,10 @@ func TestMalformedCallerEnvFailsClosed(t *testing.T) {
 func TestCeilingRejectedNotClamped(t *testing.T) {
 	e := testutil.NewEnv(t)
 	leaf := e.NewEngine(testutil.Options{Caller: map[string]string{"DOM_DEPTH": "1", "DOM_MAX_CHILD_PERMISSION": "read-only"}})
-	if _, err := tryStart(leaf, e, "", sc{}, perm(policy.WorkspaceWrite)); code(err) != engine.CodeAboveCeiling {
+	if _, err := tryStart(leaf, e, "", sc{}, perm(policy.WorkspaceWrite)); code(err) != errs.CodeAboveCeiling {
 		t.Fatalf("turn tier above ceiling: %v", err)
 	}
-	if _, err := tryStart(leaf, e, "", sc{}, func(r *engine.StartRequest) { r.MaxChildPermission = policy.WorkspaceWrite }); code(err) != engine.CodeAboveCeiling {
+	if _, err := tryStart(leaf, e, "", sc{}, func(r *engine.StartRequest) { r.MaxChildPermission = policy.WorkspaceWrite }); code(err) != errs.CodeAboveCeiling {
 		t.Fatalf("explicit ceiling above caller ceiling: %v", err)
 	}
 	r, err := tryStart(leaf, e, "", sc{}, func(r *engine.StartRequest) { r.MaxChildPermission = policy.ReadOnly })
@@ -130,7 +131,7 @@ func continueSetup(t *testing.T) (*testutil.Env, engine.StartResult, string) {
 func TestContinueCannotLaunderDepth(t *testing.T) {
 	e, r, rec := continueSetup(t)
 	deep := e.NewEngine(testutil.Options{Caller: map[string]string{"DOM_DEPTH": "3"}})
-	if _, err := deep.ContinueSession(ctx(), engine.ContinueRequest{SessionID: r.Session.ID, Prompt: sc{Record: rec}.JSON()}); code(err) != engine.CodeDepthExceeded {
+	if _, err := deep.ContinueSession(ctx(), engine.ContinueRequest{SessionID: r.Session.ID, Prompt: sc{Record: rec}.JSON()}); code(err) != errs.CodeDepthExceeded {
 		t.Fatalf("depth-3 caller: %v", err)
 	}
 	mid := e.NewEngine(testutil.Options{Caller: map[string]string{"DOM_DEPTH": "2"}})
@@ -158,7 +159,7 @@ func TestContinueCannotRaiseCeiling(t *testing.T) {
 		t.Fatalf("CLI got ceiling %s, turn %v", got, turn.MaxChildPermission)
 	}
 	// A continuing turn above the caller's ceiling is rejected.
-	if _, err := low.ContinueSession(ctx(), engine.ContinueRequest{SessionID: r.Session.ID, Prompt: "x", Permissions: policy.WorkspaceWrite}); code(err) != engine.CodeAboveCeiling {
+	if _, err := low.ContinueSession(ctx(), engine.ContinueRequest{SessionID: r.Session.ID, Prompt: "x", Permissions: policy.WorkspaceWrite}); code(err) != errs.CodeAboveCeiling {
 		t.Fatalf("got %v", err)
 	}
 }

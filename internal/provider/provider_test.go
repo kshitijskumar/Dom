@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/kshitijskumar/dom/internal/config"
+	"github.com/kshitijskumar/dom/internal/errs"
 	"github.com/kshitijskumar/dom/internal/policy"
 	"github.com/kshitijskumar/dom/internal/provider"
 	"github.com/kshitijskumar/dom/internal/testutil/fakeprovider"
@@ -12,8 +13,8 @@ import (
 
 func reg() provider.Registry { return fakeprovider.Registry(&fakeprovider.Adapter{}) }
 
-func code(err error) string {
-	var re *provider.ResolveError
+func code(err error) errs.Code {
+	var re *errs.Error
 	if errors.As(err, &re) {
 		return re.Code
 	}
@@ -44,11 +45,14 @@ func TestRawPassthrough(t *testing.T) {
 }
 
 func TestResolveErrors(t *testing.T) {
-	for _, tc := range []struct{ provider, model, want string }{
-		{"", "no-such-alias", "unknown_model"},
-		{"", "fake-model-fast", "unknown_model"}, // bare raw id, no provider
-		{"nope", "m", "unknown_provider"},
-		{"fake", "", "invalid_request"},
+	for _, tc := range []struct {
+		provider, model string
+		want            errs.Code
+	}{
+		{"", "no-such-alias", errs.CodeUnknownModel},
+		{"", "fake-model-fast", errs.CodeUnknownModel}, // bare raw id, no provider
+		{"nope", "m", errs.CodeUnknownProvider},
+		{"fake", "", errs.CodeInvalidRequest},
 	} {
 		_, _, err := provider.Resolve(reg(), config.Default(), tc.provider, tc.model)
 		if code(err) != tc.want {

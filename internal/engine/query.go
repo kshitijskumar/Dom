@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"github.com/kshitijskumar/dom/internal/errs"
 
 	"github.com/kshitijskumar/dom/internal/store"
 )
@@ -34,7 +35,7 @@ type ListFilter struct {
 // ReadOutput returns a byte slice of a turn's clean output.
 func (e *Engine) ReadOutput(ctx context.Context, r ReadRequest) (OutputSlice, error) {
 	if r.Offset < 0 || r.MaxBytes < 0 {
-		return OutputSlice{}, errf(CodeInvalidRequest, "offset and max_bytes must not be negative")
+		return OutputSlice{}, errs.New(errs.CodeInvalidRequest, "offset and max_bytes must not be negative")
 	}
 	e.reconcile(r.SessionID)
 	t, err := e.resolveTurn(r.SessionID, r.TurnID)
@@ -76,7 +77,7 @@ func (e *Engine) ListSessions(ctx context.Context, f ListFilter) ([]SessionSumma
 	if f.Cwd != "" {
 		cwd, cerr := canonicalDir(f.Cwd)
 		if cerr != nil {
-			return nil, errf(CodeInvalidRequest, cerr.Error())
+			return nil, errs.New(errs.CodeInvalidRequest, cerr.Error())
 		}
 		ids, err = e.st.SessionIDsByCwd(cwd)
 	} else {

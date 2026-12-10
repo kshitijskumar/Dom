@@ -1,6 +1,7 @@
 package engine_test
 
 import (
+	"github.com/kshitijskumar/dom/internal/errs"
 	"testing"
 	"time"
 
@@ -30,11 +31,11 @@ func TestWriteLockConflictAndHandoff(t *testing.T) {
 	first := start(t, e, nil, "", sc{Ready: ready, SleepMs: 800}, perm(policy.WorkspaceWrite))
 	waitFile(t, ready)
 	_, err := tryStart(nil, e, "", sc{}, perm(policy.WorkspaceWrite))
-	var ee *engine.Error
-	if code(err) != engine.CodeWriteLocked {
+	var ee *errs.Error
+	if code(err) != errs.CodeWriteLocked {
 		t.Fatalf("got %v", err)
 	}
-	ee = err.(*engine.Error)
+	ee = err.(*errs.Error)
 	if ee.Holder == nil || ee.Holder.SessionID != first.Session.ID || ee.Holder.TurnID != first.Turn.TurnID {
 		t.Fatalf("holder %+v", ee.Holder)
 	}
@@ -88,7 +89,7 @@ func TestSpawnFailureLeavesNothingBehind(t *testing.T) {
 	e := testutil.NewEnv(t)
 	bad := e.NewEngine(testutil.Options{RunnerPath: "/nonexistent/runner"})
 	_, err := tryStart(bad, e, "", sc{}, perm(policy.WorkspaceWrite))
-	if code(err) != engine.CodeSpawnFailed {
+	if code(err) != errs.CodeSpawnFailed {
 		t.Fatalf("got %v", err)
 	}
 	if ls, _ := e.Engine.ListSessions(ctx(), engine.ListFilter{}); len(ls) != 0 {
@@ -102,7 +103,7 @@ func TestSpawnFailureLeavesNothingBehind(t *testing.T) {
 
 	// On continue the failed turn is kept as history and the locks are free.
 	_, err = bad.ContinueSession(ctx(), engine.ContinueRequest{SessionID: r.Session.ID, Prompt: "x"})
-	if code(err) != engine.CodeSpawnFailed {
+	if code(err) != errs.CodeSpawnFailed {
 		t.Fatalf("got %v", err)
 	}
 	sd, _ := e.Engine.GetSession(ctx(), r.Session.ID)

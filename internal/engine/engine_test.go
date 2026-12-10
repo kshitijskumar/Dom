@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/kshitijskumar/dom/internal/errs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -72,8 +73,8 @@ func wait(t *testing.T, eng *engine.Engine, sid, tid string) engine.WaitResult {
 	return engine.WaitResult{}
 }
 
-func code(err error) engine.Code {
-	var ee *engine.Error
+func code(err error) errs.Code {
+	var ee *errs.Error
 	if errors.As(err, &ee) {
 		return ee.Code
 	}

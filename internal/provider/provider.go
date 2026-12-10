@@ -9,6 +9,7 @@ import (
 	"sort"
 
 	"github.com/kshitijskumar/dom/internal/config"
+	"github.com/kshitijskumar/dom/internal/errs"
 	"github.com/kshitijskumar/dom/internal/policy"
 )
 
@@ -95,25 +96,17 @@ func (r Registry) Names() []string {
 	return out
 }
 
-// ResolveError carries a stable code for resolution failures.
-type ResolveError struct {
-	Code    string // invalid_request | unknown_model | unknown_provider
-	Message string
-}
-
-func (e *ResolveError) Error() string { return e.Message }
-
 // Resolve picks the adapter and alias for a request. With no provider the
 // model must be an alias (config overrides adapter defaults); with a
 // provider the model is passed through unchanged.
 func Resolve(reg Registry, cfg config.Config, providerName, model string) (Adapter, Alias, error) {
 	if model == "" {
-		return nil, Alias{}, &ResolveError{"invalid_request", "model is required"}
+		return nil, Alias{}, errs.New(errs.CodeInvalidRequest, "model is required")
 	}
 	if providerName != "" {
 		a, ok := reg[providerName]
 		if !ok {
-			return nil, Alias{}, &ResolveError{"unknown_provider", fmt.Sprintf("unknown provider %q", providerName)}
+			return nil, Alias{}, errs.New(errs.CodeUnknownProvider, fmt.Sprintf("unknown provider %q", providerName))
 		}
 		return a, Alias{Provider: providerName, Model: model}, nil
 	}
@@ -121,7 +114,7 @@ func Resolve(reg Registry, cfg config.Config, providerName, model string) (Adapt
 		if a, ok := reg[ac.Provider]; ok {
 			return a, Alias(ac), nil
 		}
-		return nil, Alias{}, &ResolveError{"unknown_provider", fmt.Sprintf("alias %q names unknown provider %q", model, ac.Provider)}
+		return nil, Alias{}, errs.New(errs.CodeUnknownProvider, fmt.Sprintf("alias %q names unknown provider %q", model, ac.Provider))
 	}
 	for _, name := range sortedNames(reg) {
 		a := reg[name]
@@ -132,7 +125,7 @@ func Resolve(reg Registry, cfg config.Config, providerName, model string) (Adapt
 			return a, al, nil
 		}
 	}
-	return nil, Alias{}, &ResolveError{"unknown_model", fmt.Sprintf("unknown alias %q; pass provider with a raw model id", model)}
+	return nil, Alias{}, errs.New(errs.CodeUnknownModel, fmt.Sprintf("unknown alias %q; pass provider with a raw model id", model))
 }
 
 func sortedNames(r Registry) []string {

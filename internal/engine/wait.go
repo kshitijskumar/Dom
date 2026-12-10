@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"github.com/kshitijskumar/dom/internal/errs"
 	"time"
 
 	"github.com/kshitijskumar/dom/internal/config"
@@ -36,13 +37,13 @@ func (e *Engine) resolveTurn(sid, turnID string) (store.Turn, error) {
 	if turnID != "" {
 		tsid, tn, err := store.ParseTurnID(turnID)
 		if err != nil || tsid != sid {
-			return store.Turn{}, errf(CodeNotFound, "turn not found")
+			return store.Turn{}, errs.New(errs.CodeNotFound, "turn not found")
 		}
 		n = tn
 	}
 	t, err := e.st.LoadTurn(sid, n)
 	if errors.Is(err, store.ErrNotFound) {
-		return t, errf(CodeNotFound, "turn not found")
+		return t, errs.New(errs.CodeNotFound, "turn not found")
 	}
 	return t, err
 }

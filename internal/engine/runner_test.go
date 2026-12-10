@@ -2,6 +2,7 @@ package engine_test
 
 import (
 	"bufio"
+	"github.com/kshitijskumar/dom/internal/errs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -91,7 +92,7 @@ func TestCancelCascade(t *testing.T) {
 	if err != nil || res.Turns[0].Status != store.StatusCancelled {
 		t.Fatalf("second cancel: %+v %v", res, err)
 	}
-	if _, err := e.Engine.CancelTurn(ctx(), engine.CancelRequest{SessionID: parent.Session.ID, TurnID: parent.Session.ID + "-9"}); code(err) != engine.CodeNotFound {
+	if _, err := e.Engine.CancelTurn(ctx(), engine.CancelRequest{SessionID: parent.Session.ID, TurnID: parent.Session.ID + "-9"}); code(err) != errs.CodeNotFound {
 		t.Fatalf("unknown turn: %v", err)
 	}
 }

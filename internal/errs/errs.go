@@ -1,14 +1,15 @@
-package engine
+// Package errs is the leaf error type shared by policy, provider and engine,
+// so every failure carries a stable machine-readable code.
+package errs
 
-import "github.com/kshitijskumar/dom/internal/store"
-
-// Code is a stable machine-readable error code.
+// Code is a stable error code.
 type Code string
 
 const (
 	CodeInvalidRequest    Code = "invalid_request"
 	CodeInvalidCallerEnv  Code = "invalid_caller_env"
 	CodeUnknownModel      Code = "unknown_model"
+	CodeAmbiguousModel    Code = "ambiguous_model"
 	CodeUnknownProvider   Code = "unknown_provider"
 	CodeBinaryNotFound    Code = "binary_not_found"
 	CodeTierUnsupported   Code = "tier_unsupported"
@@ -22,14 +23,20 @@ const (
 	CodeSpawnFailed       Code = "spawn_failed"
 )
 
-// Error is the engine's single error type.
+// Holder identifies the turn holding a lock.
+type Holder struct {
+	SessionID string
+	TurnID    string
+}
+
+// Error is a coded error. Holder is set for session_busy and write_locked.
 type Error struct {
 	Code    Code
 	Message string
-	// Holder is set for session_busy (active turn) and write_locked.
-	Holder *store.LockHolder
+	Holder  *Holder
 }
 
-func (e *Error) Error() string { return string(e.Code) + ": " + e.Message }
+// New builds an Error.
+func New(code Code, msg string) *Error { return &Error{Code: code, Message: msg} }
 
-func errf(code Code, msg string) *Error { return &Error{Code: code, Message: msg} }
+func (e *Error) Error() string { return string(e.Code) + ": " + e.Message }

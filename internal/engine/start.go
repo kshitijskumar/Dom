@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"github.com/kshitijskumar/dom/internal/errs"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -63,7 +64,7 @@ type launchSpec struct {
 func (e *Engine) StartSession(ctx context.Context, req StartRequest) (StartResult, error) {
 	caller, err := policy.CallerFromEnv(e.opts.Getenv)
 	if err != nil {
-		return StartResult{}, errf(CodeInvalidCallerEnv, err.Error())
+		return StartResult{}, errs.New(errs.CodeInvalidCallerEnv, err.Error())
 	}
 	e.lazyPrune()
 
@@ -72,25 +73,25 @@ func (e *Engine) StartSession(ctx context.Context, req StartRequest) (StartResul
 	}
 	cwd, err := canonicalDir(req.Cwd)
 	if err != nil {
-		return StartResult{}, errf(CodeInvalidRequest, err.Error())
+		return StartResult{}, errs.New(errs.CodeInvalidRequest, err.Error())
 	}
 	adapter, alias, err := provider.Resolve(e.opts.Registry, e.cfg, req.Provider, req.Model)
 	if err != nil {
-		return StartResult{}, resolveError(err)
+		return StartResult{}, err
 	}
 	tier := req.Permissions
 	if tier == policy.TierUnset {
 		tier = policy.ReadOnly
 	}
 	if err := policy.CheckTier(tier, caller, e.cfg.AllowFullAccess); err != nil {
-		return StartResult{}, policyError(err)
+		return StartResult{}, err
 	}
 	if err := e.checkDepth(caller); err != nil {
 		return StartResult{}, err
 	}
 	ceiling, err := policy.ChildCeiling(req.MaxChildPermission, tier, caller, e.cfg.AllowFullAccess)
 	if err != nil {
-		return StartResult{}, policyError(err)
+		return StartResult{}, err
 	}
 	requested := firstEffort(req.Effort, alias.Effort, e.cfg.DefaultEffort)
 	if err := checkEffort(requested); err != nil {
@@ -151,7 +152,7 @@ func (e *Engine) StartSession(ctx context.Context, req StartRequest) (StartResul
 func (e *Engine) ContinueSession(ctx context.Context, req ContinueRequest) (store.Turn, error) {
 	caller, err := policy.CallerFromEnv(e.opts.Getenv)
 	if err != nil {
-		return store.Turn{}, errf(CodeInvalidCallerEnv, err.Error())
+		return store.Turn{}, errs.New(errs.CodeInvalidCallerEnv, err.Error())
 	}
 	if err := e.checkDepth(caller); err != nil {
 		return store.Turn{}, err
@@ -179,22 +180,22 @@ func (e *Engine) ContinueSession(ctx context.Context, req ContinueRequest) (stor
 		return store.Turn{}, err
 	}
 	if sess.ProviderSessionID == "" {
-		return store.Turn{}, errf(CodeNoProviderSession, "session has no provider session to resume")
+		return store.Turn{}, errs.New(errs.CodeNoProviderSession, "session has no provider session to resume")
 	}
 	prev, err := e.st.LoadTurn(sess.ID, sess.TurnCount)
 	if err != nil {
-		return store.Turn{}, errf(CodeNotFound, "previous turn missing")
+		return store.Turn{}, errs.New(errs.CodeNotFound, "previous turn missing")
 	}
 	tier := req.Permissions
 	if tier == policy.TierUnset {
 		tier = prev.Permissions
 	}
 	if err := policy.CheckTier(tier, caller, e.cfg.AllowFullAccess); err != nil {
-		return store.Turn{}, policyError(err)
+		return store.Turn{}, err
 	}
 	adapter, ok := e.opts.Registry[sess.Provider]
 	if !ok {
-		return store.Turn{}, errf(CodeUnknownProvider, "unknown provider "+strconv.Quote(sess.Provider))
+		return store.Turn{}, errs.New(errs.CodeUnknownProvider, "unknown provider "+strconv.Quote(sess.Provider))
 	}
 	requested := firstEffort(req.Effort, prev.RequestedEffort, e.cfg.DefaultEffort)
 	_, effective, binary, err := e.prepareProvider(adapter, sess.Provider, sess.Model, requested)
@@ -207,18 +208,18 @@ func (e *Engine) ContinueSession(ctx context.Context, req ContinueRequest) (stor
 	})
 }
 
-func errNoPrompt() error { return errf(CodeInvalidRequest, "prompt is required") }
+func errNoPrompt() error { return errs.New(errs.CodeInvalidRequest, "prompt is required") }
 
 func (e *Engine) checkDepth(c policy.Caller) error {
 	if c.Depth >= e.cfg.MaxDepth {
-		return errf(CodeDepthExceeded, "delegation depth "+strconv.Itoa(c.Depth)+" has reached max_depth "+strconv.Itoa(e.cfg.MaxDepth))
+		return errs.New(errs.CodeDepthExceeded, "delegation depth "+strconv.Itoa(c.Depth)+" has reached max_depth "+strconv.Itoa(e.cfg.MaxDepth))
 	}
 	return nil
 }
 
 func checkEffort(eff policy.Effort) error {
 	if !policy.ValidEffort(eff) {
-		return errf(CodeInvalidRequest, "invalid effort "+strconv.Quote(string(eff)))
+		return errs.New(errs.CodeInvalidRequest, "invalid effort "+strconv.Quote(string(eff)))
 	}
 	return nil
 }
@@ -227,11 +228,11 @@ func checkEffort(eff policy.Effort) error {
 func (e *Engine) prepareProvider(a provider.Adapter, providerName, model string, requested policy.Effort) (string, policy.Effort, string, error) {
 	effModel, effective, err := a.Resolve(model, requested)
 	if err != nil {
-		return "", "", "", errf(CodeInvalidRequest, err.Error())
+		return "", "", "", errs.New(errs.CodeInvalidRequest, err.Error())
 	}
 	binary, err := a.FindBinary(e.cfg.Providers[providerName].Binary)
 	if err != nil {
-		return "", "", "", errf(CodeBinaryNotFound, err.Error())
+		return "", "", "", errs.New(errs.CodeBinaryNotFound, err.Error())
 	}
 	return effModel, effective, binary, nil
 }
@@ -279,11 +280,11 @@ func (e *Engine) launchTurn(l launchSpec) (store.Turn, error) {
 		AllowDelegation:   depth < e.cfg.MaxDepth,
 	})
 	if err != nil {
-		code := CodeSpawnFailed
+		code := errs.CodeSpawnFailed
 		if errors.Is(err, provider.ErrTierUnsupported) {
-			code = CodeTierUnsupported
+			code = errs.CodeTierUnsupported
 		}
-		return store.Turn{}, errf(code, err.Error())
+		return store.Turn{}, errs.New(code, err.Error())
 	}
 
 	turn := store.Turn{
@@ -335,7 +336,7 @@ func (e *Engine) launchTurn(l launchSpec) (store.Turn, error) {
 		now := e.opts.Now()
 		turn.Finish(store.StatusFailed, store.FailureSpawnFailed, err.Error(), now)
 		_ = e.st.SaveTurn(turn)
-		return store.Turn{}, errf(CodeSpawnFailed, err.Error())
+		return store.Turn{}, errs.New(errs.CodeSpawnFailed, err.Error())
 	}
 	go runner.Wait() // reap, so a long-lived engine leaves no zombie
 	return turn, nil
@@ -367,38 +368,37 @@ func (e *Engine) lockSession(sid string) (*store.Lock, error) {
 		func() (*store.Lock, bool, error) {
 			l, ok, err := e.st.TryLockSession(sid)
 			if errors.Is(err, fs.ErrNotExist) {
-				return nil, false, errf(CodeNotFound, "session not found")
+				return nil, false, errs.New(errs.CodeNotFound, "session not found")
 			}
 			return l, ok, err
 		},
 		func() bool { t, _ := e.latestTurn(sid); return t.Status.Terminal() },
 		func() error {
 			t, _ := e.latestTurn(sid)
-			return &Error{Code: CodeSessionBusy, Message: "session has an active turn",
-				Holder: &store.LockHolder{SessionID: sid, TurnID: t.TurnID}}
+			return &errs.Error{Code: errs.CodeSessionBusy, Message: "session has an active turn",
+				Holder: holder(store.LockHolder{SessionID: sid, TurnID: t.TurnID})}
 		})
 }
 
 // lockCwd takes the cwd write lock.
 func (e *Engine) lockCwd(cwd string) (*store.Lock, error) {
-	var holder store.LockHolder
+	var held store.LockHolder
 	return retryLock(
 		func() (*store.Lock, bool, error) {
 			l, ok, h, err := e.st.TryLockCwd(cwd)
-			holder = h
+			held = h
 			return l, ok, err
 		},
-		func() bool { t, err := e.loadTurnByID(holder.TurnID); return err == nil && t.Status.Terminal() },
+		func() bool { t, err := e.loadTurnByID(held.TurnID); return err == nil && t.Status.Terminal() },
 		func() error {
-			h := holder
-			return &Error{Code: CodeWriteLocked, Message: "another write turn holds this cwd", Holder: &h}
+			return &errs.Error{Code: errs.CodeWriteLocked, Message: "another write turn holds this cwd", Holder: holder(held)}
 		})
 }
 
 func (e *Engine) loadSession(sid string) (store.Session, error) {
 	s, err := e.st.LoadSession(sid)
 	if errors.Is(err, store.ErrNotFound) {
-		return s, errf(CodeNotFound, "session not found")
+		return s, errs.New(errs.CodeNotFound, "session not found")
 	}
 	return s, err
 }
@@ -447,18 +447,8 @@ func firstEffort(es ...policy.Effort) policy.Effort {
 	return ""
 }
 
-func resolveError(err error) error {
-	var re *provider.ResolveError
-	if errors.As(err, &re) {
-		return errf(Code(re.Code), re.Message)
-	}
-	return err
-}
-
-func policyError(err error) error {
-	var ce *policy.CodeError
-	if errors.As(err, &ce) {
-		return errf(Code(ce.Code), ce.Message)
-	}
-	return err
+// holder converts a store lock holder for an error.
+func holder(h store.LockHolder) *errs.Holder {
+	e := errs.Holder(h)
+	return &e
 }

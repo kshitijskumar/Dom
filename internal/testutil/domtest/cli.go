@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"github.com/kshitijskumar/dom/internal/errs"
 	"io"
 	"os"
 	"os/exec"
@@ -170,7 +171,7 @@ func delegate(d *fakeprovider.Delegate) string {
 		Permissions: perm, MaxChildPermission: maxChild,
 	})
 	if err != nil {
-		if ee, ok := err.(*engine.Error); ok {
+		if ee, ok := err.(*errs.Error); ok {
 			return "ERR:" + string(ee.Code)
 		}
 		return "ERR:" + err.Error()
