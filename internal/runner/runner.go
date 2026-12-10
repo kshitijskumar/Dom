@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kshitijskumar/dom/internal/config"
 	"github.com/kshitijskumar/dom/internal/platform"
 	"github.com/kshitijskumar/dom/internal/provider"
 	"github.com/kshitijskumar/dom/internal/store"
@@ -191,7 +192,7 @@ func (r *run) execute() error {
 	grace := time.Duration(t.GraceMillis) * time.Millisecond
 	waitCh := make(chan error, 1)
 	go func() { waitCh <- cli.Wait() }()
-	timer := time.NewTimer(time.Duration(t.TimeoutSeconds) * time.Second)
+	timer := time.NewTimer(config.Seconds(t.TimeoutSeconds))
 	defer timer.Stop()
 	ticker := time.NewTicker(progressEvery)
 	defer ticker.Stop()

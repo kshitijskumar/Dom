@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"sort"
+	"time"
 
 	"github.com/BurntSushi/toml"
 
@@ -49,6 +50,18 @@ func Default() Config {
 		Aliases:               map[string]AliasConfig{},
 		Providers:             map[string]ProviderConfig{},
 	}
+}
+
+// MaxSeconds caps durations built from user-supplied seconds so the
+// conversion to time.Duration cannot overflow.
+const MaxSeconds = 10 * 365 * 24 * 3600
+
+// Seconds converts a seconds count to a Duration, capped at MaxSeconds.
+func Seconds(n int) time.Duration {
+	if n > MaxSeconds {
+		n = MaxSeconds
+	}
+	return time.Duration(n) * time.Second
 }
 
 // Load reads path onto the defaults. A missing file yields the defaults.

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/kshitijskumar/dom/internal/config"
 	"github.com/kshitijskumar/dom/internal/store"
 )
 
@@ -78,7 +79,7 @@ func (e *Engine) WaitTurn(ctx context.Context, r WaitRequest) (WaitResult, error
 	if secs <= 0 {
 		secs = e.cfg.DefaultWaitSeconds
 	}
-	deadline := time.NewTimer(time.Duration(secs) * time.Second)
+	deadline := time.NewTimer(config.Seconds(secs))
 	defer deadline.Stop()
 	tick := time.NewTicker(e.opts.PollInterval)
 	defer tick.Stop()

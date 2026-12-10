@@ -126,3 +126,12 @@ func TestInvalidConfigNamesKey(t *testing.T) {
 		})
 	}
 }
+
+func TestSecondsDoesNotOverflow(t *testing.T) {
+	if d := config.Seconds(1 << 62); d <= 0 {
+		t.Fatalf("overflowed to %v", d)
+	}
+	if config.Seconds(25).Seconds() != 25 {
+		t.Fatal("small values must be exact")
+	}
+}
