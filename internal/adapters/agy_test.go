@@ -309,12 +309,23 @@ func TestAgyParserAndClassify(t *testing.T) {
 		t.Fatal("CheckResume mismatched ID should fail")
 	}
 
-	// status == ERROR populates ErrorDetail.
+	// status == ERROR populates ErrorDetail without falling back to streamed deltas.
 	pErr := a.NewParser()
+	pErr.Feed([]byte(`{"event":"step_update","step_update":{"conversation_id":"conv-1","step_index":1,"step_type":"agent_response","text_delta":"partial"}}`))
 	pErr.Feed([]byte(`{"event":"result","result":{"conversation_id":"conv-1","status":"ERROR","error":"RESOURCE_EXHAUSTED"}}`))
 	errRes := pErr.Result()
 	if errRes.ErrorDetail != "RESOURCE_EXHAUSTED" || errRes.FinalMessage != "" {
 		t.Fatalf("unexpected error result: %+v", errRes)
+	}
+
+	// Early termination before result falls back to streamed agent_response deltas.
+	pPartial := a.NewParser()
+	pPartial.Feed([]byte(`{"event":"init","conversation_id":"conv-partial"}`))
+	pPartial.Feed([]byte(`{"event":"step_update","step_update":{"conversation_id":"conv-partial","step_index":1,"step_type":"agent_response","text_delta":"Partial "}}`))
+	pPartial.Feed([]byte(`{"event":"step_update","step_update":{"conversation_id":"conv-partial","step_index":1,"step_type":"agent_response","text_delta":"text"}}`))
+	partialRes := pPartial.Result()
+	if partialRes.FinalMessage != "Partial text" || partialRes.ProviderSessionID != "conv-partial" {
+		t.Fatalf("unexpected partial result: %+v", partialRes)
 	}
 
 	// ClassifyFailure.

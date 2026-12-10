@@ -190,6 +190,7 @@ type agyParser struct {
 	finalMessage      string
 	errorDetail       string
 	stats             *provider.Stats
+	sawResult         bool
 }
 
 type agyEvent struct {
@@ -255,6 +256,7 @@ func (p *agyParser) Feed(line []byte) {
 		if ev.Result == nil {
 			return
 		}
+		p.sawResult = true
 		res := ev.Result
 		if res.ConversationID != "" {
 			p.conversationID = res.ConversationID
@@ -281,8 +283,12 @@ func (p *agyParser) Feed(line []byte) {
 func (p *agyParser) Progress() string { return p.progress }
 
 func (p *agyParser) Result() provider.Result {
+	final := p.finalMessage
+	if !p.sawResult && final == "" {
+		final = p.responseBuf.String()
+	}
 	return provider.Result{
-		FinalMessage:      p.finalMessage,
+		FinalMessage:      final,
 		ProviderSessionID: p.conversationID,
 		Stats:             p.stats,
 		ErrorDetail:       p.errorDetail,
