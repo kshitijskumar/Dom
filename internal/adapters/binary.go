@@ -223,6 +223,14 @@ func combineFailureText(stderrTail []byte, r provider.Result) string {
 	return strings.ToLower(string(stderrTail) + "\n" + r.ErrorDetail)
 }
 
+func probeMissingFlags(ctx context.Context, label, binary string, probeArgs []string, required ...string) ([]string, error) {
+	stdout, stderr, code, err := runProbe(ctx, binary, probeArgs...)
+	if err != nil || code != 0 {
+		return nil, fmt.Errorf("%s failed (exit %d): %s: %w", label, code, strings.TrimSpace(string(stderr)), err)
+	}
+	return missingFlags(string(stdout)+"\n"+string(stderr), required...), nil
+}
+
 func missingFlags(helpText string, required ...string) []string {
 	var missing []string
 	for _, f := range required {

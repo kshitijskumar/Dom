@@ -40,12 +40,8 @@ func (c *Claude) FindBinary(override string) (string, error) {
 
 func (c *Claude) checkReadOnlyCap(ctx context.Context, binary string) error {
 	missing, err := c.capCache.check(ctx, binary, func(ctx context.Context, bin string) ([]string, error) {
-		stdout, stderr, code, err := runProbe(ctx, bin, "--help")
-		if err != nil || code != 0 {
-			return nil, fmt.Errorf("claude --help failed (exit %d): %s: %w", code, strings.TrimSpace(string(stderr)), err)
-		}
-		helpText := string(stdout) + "\n" + string(stderr)
-		return missingFlags(helpText, "--print", "--output-format", "--permission-mode", "--permission-prompts", "--tools"), nil
+		return probeMissingFlags(ctx, "claude --help", bin, []string{"--help"},
+			"--print", "--output-format", "--permission-mode", "--permission-prompts", "--tools")
 	})
 	if err != nil {
 		return err

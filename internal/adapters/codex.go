@@ -48,18 +48,14 @@ func (c *Codex) FindBinary(override string) (string, error) {
 
 func (c *Codex) checkReadOnlyCap(ctx context.Context, binary string) error {
 	missing, err := c.capCache.check(ctx, binary, func(ctx context.Context, bin string) ([]string, error) {
-		stdout, stderr, code, err := runProbe(ctx, bin, "--help")
-		if err != nil || code != 0 {
-			return nil, fmt.Errorf("codex --help failed (exit %d): %s: %w", code, strings.TrimSpace(string(stderr)), err)
+		topMissing, err := probeMissingFlags(ctx, "codex --help", bin, []string{"--help"}, "--ask-for-approval")
+		if err != nil {
+			return nil, err
 		}
-		topMissing := missingFlags(string(stdout)+"\n"+string(stderr), "--ask-for-approval")
-
-		execOut, execErr, execCode, err := runProbe(ctx, bin, "exec", "--help")
-		if err != nil || execCode != 0 {
-			return nil, fmt.Errorf("codex exec --help failed (exit %d): %s: %w", execCode, strings.TrimSpace(string(execErr)), err)
+		execMissing, err := probeMissingFlags(ctx, "codex exec --help", bin, []string{"exec", "--help"}, "--sandbox", "--json")
+		if err != nil {
+			return nil, err
 		}
-		execMissing := missingFlags(string(execOut)+"\n"+string(execErr), "--sandbox", "--json")
-
 		return append(topMissing, execMissing...), nil
 	})
 	if err != nil {
