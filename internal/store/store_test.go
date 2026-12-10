@@ -102,6 +102,9 @@ func TestReadOutputPagination(t *testing.T) {
 	if _, err := s.ReadOutput(sid, 1, -1, 10); err == nil {
 		t.Fatal("negative offset accepted")
 	}
+	if _, err := s.ReadOutput(sid, 1, 0, -1); err == nil {
+		t.Fatal("negative max accepted")
+	}
 	if sl, err := s.ReadOutput(sid, 2, 0, 10); err != nil || sl.TotalBytes != 0 {
 		t.Fatalf("missing output: %+v %v", sl, err)
 	}
