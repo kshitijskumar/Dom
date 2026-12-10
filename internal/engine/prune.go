@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"os"
 	"time"
 
@@ -24,7 +25,9 @@ func (e *Engine) Prune(ctx context.Context) ([]string, error) {
 			return removed, ctx.Err()
 		}
 		if _, err := e.st.LoadSession(id); err != nil {
-			if e.pruneLeftover(id) {
+			// Only a missing session.json marks a leftover; an unreadable or
+			// undecodable one belongs to a real session and is left alone.
+			if errors.Is(err, store.ErrNotFound) && e.pruneLeftover(id) {
 				removed = append(removed, id)
 			}
 			continue
@@ -61,7 +64,7 @@ func (e *Engine) pruneLeftover(id string) bool {
 		return false
 	}
 	defer lock.Close()
-	if _, err := e.st.LoadSession(id); err == nil {
+	if _, err := e.st.LoadSession(id); !errors.Is(err, store.ErrNotFound) {
 		return false
 	}
 	return os.RemoveAll(e.st.SessionDir(id)) == nil

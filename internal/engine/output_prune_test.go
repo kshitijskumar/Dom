@@ -232,3 +232,20 @@ func TestPruneKeepsSessionsWithHugeRetention(t *testing.T) {
 		t.Fatalf("removed %v err %v", removed, err)
 	}
 }
+
+func TestPruneLeavesUnreadableSessionAlone(t *testing.T) {
+	e := testutil.NewEnv(t)
+	r := start(t, e, nil, "", sc{})
+	wait(t, e.Engine, r.Session.ID, r.Turn.TurnID)
+	dir := filepath.Join(e.Data, "sessions", r.Session.ID)
+	// A session.json that cannot be decoded, in a directory idle for hours.
+	if err := os.WriteFile(filepath.Join(dir, "session.json"), []byte(`{"max_child_permission":"admin"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-3 * time.Hour)
+	os.Chtimes(dir, old, old)
+	removed, err := e.Engine.Prune(ctx())
+	if err != nil || len(removed) != 0 || !sessionDirExists(e, r.Session.ID) {
+		t.Fatalf("removed %v err %v", removed, err)
+	}
+}
