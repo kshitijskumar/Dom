@@ -334,11 +334,7 @@ func (e *Engine) launchTurn(l launchSpec) (store.Turn, error) {
 	platform.DetachRunner(runner)
 	if err := runner.Start(); err != nil {
 		now := e.opts.Now()
-		turn.Status = store.StatusFailed
-		turn.FailureReason = "spawn_failed"
-		turn.FailureDetail = err.Error()
-		turn.EndedAt = &now
-		turn.DurationMs = now.Sub(turn.StartedAt).Milliseconds()
+		turn.Finish(store.StatusFailed, "spawn_failed", err.Error(), now)
 		_ = e.st.SaveTurn(turn)
 		return store.Turn{}, errf(CodeSpawnFailed, err.Error())
 	}

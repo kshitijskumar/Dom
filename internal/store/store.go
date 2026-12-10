@@ -91,6 +91,15 @@ type Turn struct {
 	Stats              *provider.Stats `json:"stats,omitempty"`
 }
 
+// Finish moves the turn to a terminal state and stamps its end and duration.
+func (t *Turn) Finish(status TurnStatus, reason, detail string, now time.Time) {
+	t.Status = status
+	t.FailureReason = reason
+	t.FailureDetail = detail
+	t.EndedAt = &now
+	t.DurationMs = now.Sub(t.StartedAt).Milliseconds()
+}
+
 // Progress is the runner's latest snapshot of a running turn.
 type Progress struct {
 	Snapshot  string    `json:"snapshot"`

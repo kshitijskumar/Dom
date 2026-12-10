@@ -291,11 +291,7 @@ func (r *run) finish(status store.TurnStatus, reason, detail string) error {
 	if err := r.st.SaveSession(sess); err != nil {
 		return err
 	}
-	t.Status = status
-	t.FailureReason = reason
-	t.FailureDetail = detail
-	t.EndedAt = &now
-	t.DurationMs = now.Sub(t.StartedAt).Milliseconds()
+	t.Finish(status, reason, detail, now)
 	t.Stats = res.Stats
 	return r.st.SaveTurn(*t)
 }
