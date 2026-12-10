@@ -3,6 +3,7 @@ package engine
 import (
 	"time"
 
+	"github.com/kshitijskumar/dom/internal/errs"
 	"github.com/kshitijskumar/dom/internal/platform"
 	"github.com/kshitijskumar/dom/internal/store"
 )
@@ -38,7 +39,7 @@ func (e *Engine) reconcileLocked(sid string) {
 	if e.st.Cancelled(sid, t.TurnNumber) {
 		t.Finish(store.StatusCancelled, "", "", now)
 	} else {
-		t.Finish(store.StatusFailed, store.FailureRunnerCrashed, "", now)
+		t.Finish(store.StatusFailed, errs.ReasonRunnerCrashed, "", now)
 	}
 	if err := e.st.SaveTurn(t); err != nil {
 		return

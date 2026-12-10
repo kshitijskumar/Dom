@@ -186,7 +186,7 @@ func delegate(d *fakeprovider.Delegate) string {
 		}
 		if w.Turn.Status.Terminal() {
 			if w.Turn.Status != "completed" {
-				return "FAIL:" + string(w.Turn.Status) + ":" + w.Turn.FailureReason
+				return "FAIL:" + string(w.Turn.Status) + ":" + string(w.Turn.FailureReason)
 			}
 			return "OK:" + w.Output.Content
 		}

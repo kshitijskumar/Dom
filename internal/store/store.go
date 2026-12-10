@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kshitijskumar/dom/internal/errs"
 	"github.com/kshitijskumar/dom/internal/policy"
 	"github.com/kshitijskumar/dom/internal/provider"
 )
@@ -41,15 +42,6 @@ const (
 	StatusCancelled TurnStatus = "cancelled"
 )
 
-// Failure reasons recorded by the engine and runner. Adapters add
-// provider.FailureResumeBroken and provider.FailureCLIError.
-const (
-	FailureRunnerCrashed   = "runner_crashed"
-	FailureSpawnFailed     = "spawn_failed"
-	FailureCLIStartFailed  = "cli_start_failed"
-	FailureUnknownProvider = "unknown_provider"
-)
-
 // Terminal reports whether the turn has ended.
 func (s TurnStatus) Terminal() bool { return s != StatusRunning && s != "" }
 
@@ -71,38 +63,38 @@ type Session struct {
 
 // Turn is one request/response round within a session.
 type Turn struct {
-	SessionID          string          `json:"session_id"`
-	TurnID             string          `json:"turn_id"`
-	TurnNumber         int             `json:"turn_number"`
-	Status             TurnStatus      `json:"status"`
-	FailureReason      string          `json:"failure_reason,omitempty"`
-	FailureDetail      string          `json:"failure_detail,omitempty"`
-	Provider           string          `json:"provider"`
-	EffectiveModel     string          `json:"effective_model"`
-	RequestedEffort    policy.Effort   `json:"requested_effort"`
-	EffectiveEffort    policy.Effort   `json:"effective_effort"`
-	Permissions        policy.Tier     `json:"permissions"`
-	MaxChildPermission policy.Tier     `json:"max_child_permission"`
-	Depth              int             `json:"depth"`
-	ParentSessionID    string          `json:"parent_session_id,omitempty"`
-	Cwd                string          `json:"cwd"`
-	Command            []string        `json:"command,omitempty"`
-	StdinFromPrompt    bool            `json:"stdin_from_prompt,omitempty"`
-	TimeoutSeconds     int             `json:"timeout_seconds"`
-	GraceMillis        int             `json:"grace_millis"`
-	RunnerPID          int             `json:"runner_pid,omitempty"`
-	CLIPgid            int             `json:"cli_pgid,omitempty"`
-	CLIIdentity        string          `json:"cli_identity,omitempty"` // platform.ProcessIdentity of the CLI leader
-	StartedAt          time.Time       `json:"started_at"`
-	EndedAt            *time.Time      `json:"ended_at,omitempty"`
-	DurationMs         int64           `json:"duration_ms"`
-	TranscriptPath     string          `json:"transcript_path"`
-	OutputPath         string          `json:"output_path"`
-	Stats              *provider.Stats `json:"stats,omitempty"`
+	SessionID          string             `json:"session_id"`
+	TurnID             string             `json:"turn_id"`
+	TurnNumber         int                `json:"turn_number"`
+	Status             TurnStatus         `json:"status"`
+	FailureReason      errs.FailureReason `json:"failure_reason,omitempty"`
+	FailureDetail      string             `json:"failure_detail,omitempty"`
+	Provider           string             `json:"provider"`
+	EffectiveModel     string             `json:"effective_model"`
+	RequestedEffort    policy.Effort      `json:"requested_effort"`
+	EffectiveEffort    policy.Effort      `json:"effective_effort"`
+	Permissions        policy.Tier        `json:"permissions"`
+	MaxChildPermission policy.Tier        `json:"max_child_permission"`
+	Depth              int                `json:"depth"`
+	ParentSessionID    string             `json:"parent_session_id,omitempty"`
+	Cwd                string             `json:"cwd"`
+	Command            []string           `json:"command,omitempty"`
+	StdinFromPrompt    bool               `json:"stdin_from_prompt,omitempty"`
+	TimeoutSeconds     int                `json:"timeout_seconds"`
+	GraceMillis        int                `json:"grace_millis"`
+	RunnerPID          int                `json:"runner_pid,omitempty"`
+	CLIPgid            int                `json:"cli_pgid,omitempty"`
+	CLIIdentity        string             `json:"cli_identity,omitempty"` // platform.ProcessIdentity of the CLI leader
+	StartedAt          time.Time          `json:"started_at"`
+	EndedAt            *time.Time         `json:"ended_at,omitempty"`
+	DurationMs         int64              `json:"duration_ms"`
+	TranscriptPath     string             `json:"transcript_path"`
+	OutputPath         string             `json:"output_path"`
+	Stats              *provider.Stats    `json:"stats,omitempty"`
 }
 
 // Finish moves the turn to a terminal state and stamps its end and duration.
-func (t *Turn) Finish(status TurnStatus, reason, detail string, now time.Time) {
+func (t *Turn) Finish(status TurnStatus, reason errs.FailureReason, detail string, now time.Time) {
 	t.Status = status
 	t.FailureReason = reason
 	t.FailureDetail = detail

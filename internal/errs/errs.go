@@ -40,3 +40,16 @@ type Error struct {
 func New(code Code, msg string) *Error { return &Error{Code: code, Message: msg} }
 
 func (e *Error) Error() string { return string(e.Code) + ": " + e.Message }
+
+// FailureReason says why a turn ended failed. It is stored as a plain string.
+type FailureReason string
+
+const (
+	ReasonRunnerCrashed   FailureReason = "runner_crashed"
+	ReasonResumeBroken    FailureReason = "resume_broken"
+	ReasonCLIError        FailureReason = "cli_error"
+	ReasonSpawnFailed     FailureReason = "spawn_failed"
+	ReasonCLIStartFailed  FailureReason = "cli_start_failed"
+	ReasonUnknownProvider FailureReason = "unknown_provider"
+	ReasonRunnerIdentity  FailureReason = "runner_identity_failed"
+)

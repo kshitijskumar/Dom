@@ -347,7 +347,7 @@ func assertCrashedAndAlive(t *testing.T, e *testutil.Env, tr store.Turn, b *exec
 	if err != nil {
 		t.Fatal(err)
 	}
-	if w.Turn.Status != store.StatusFailed || w.Turn.FailureReason != store.FailureRunnerCrashed {
+	if w.Turn.Status != store.StatusFailed || w.Turn.FailureReason != errs.ReasonRunnerCrashed {
 		t.Fatalf("%+v", w.Turn)
 	}
 	if !platform.GroupAlive(b.Process.Pid) {
@@ -375,7 +375,7 @@ func TestReconcileKillsGroupWhoseLeaderIsGone(t *testing.T) {
 		t.Skip("the group did not outlive its leader on this system")
 	}
 	w, err := e.Engine.WaitTurn(ctx(), engine.WaitRequest{SessionID: r.Session.ID, WaitSeconds: 5})
-	if err != nil || w.Turn.FailureReason != store.FailureRunnerCrashed {
+	if err != nil || w.Turn.FailureReason != errs.ReasonRunnerCrashed {
 		t.Fatalf("%+v %v", w.Turn, err)
 	}
 	waitGone(t, cur.CLIPgid)

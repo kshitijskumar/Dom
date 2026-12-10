@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/kshitijskumar/dom/internal/errs"
 	"github.com/kshitijskumar/dom/internal/policy"
 	"github.com/kshitijskumar/dom/internal/provider"
 )
@@ -78,11 +79,11 @@ func (a *Adapter) BuildCommand(r provider.CommandRequest) (provider.Command, err
 func (a *Adapter) NewParser() provider.OutputParser { return &parser{} }
 
 // ClassifyFailure reports resume_broken for the fake CLI's resume failure.
-func (a *Adapter) ClassifyFailure(exitCode int, stderrTail []byte, r provider.Result) string {
+func (a *Adapter) ClassifyFailure(exitCode int, stderrTail []byte, r provider.Result) errs.FailureReason {
 	if bytes.Contains(stderrTail, []byte("resume_broken")) {
-		return provider.FailureResumeBroken
+		return errs.ReasonResumeBroken
 	}
-	return provider.FailureCLIError
+	return errs.ReasonCLIError
 }
 
 type parser struct {
