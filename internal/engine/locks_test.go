@@ -156,3 +156,21 @@ func TestContinueWaitsOutAReconcileOfACrashedRunner(t *testing.T) {
 		t.Fatalf("%+v", w)
 	}
 }
+
+func TestWriteLockWaitsOutAHolderThatHasNotRecordedItself(t *testing.T) {
+	e := testutil.NewEnv(t)
+	st, _ := store.Open(e.Data)
+	lock, ok, _, err := st.TryLockCwd(e.Cwd) // held, but write.lock.json is empty
+	if err != nil || !ok {
+		t.Fatalf("%v %v", ok, err)
+	}
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		lock.Close()
+	}()
+	r, err := tryStart(nil, e, "", sc{Final: "ok"}, perm(policy.WorkspaceWrite))
+	if err != nil {
+		t.Fatalf("spurious write_locked while the holder was still launching: %v", err)
+	}
+	wait(t, e.Engine, r.Session.ID, r.Turn.TurnID)
+}

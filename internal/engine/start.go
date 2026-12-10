@@ -417,7 +417,13 @@ func (e *Engine) lockCwd(cwd string) (*store.Lock, error) {
 			held = h
 			return l, ok, err
 		},
-		func() bool { t, err := e.loadTurnByID(held.TurnID); return err == nil && t.Status.Terminal() },
+		func() bool {
+			if held.TurnID == "" {
+				return true // a first holder that has not recorded itself yet
+			}
+			t, err := e.loadTurnByID(held.TurnID)
+			return err == nil && (t.Status.Terminal() || (t.Status == store.StatusRunning && !runnerAlive(t)))
+		},
 		func() error {
 			return &errs.Error{Code: errs.CodeWriteLocked, Message: "another write turn holds this cwd", Holder: holder(held)}
 		})
