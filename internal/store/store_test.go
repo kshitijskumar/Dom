@@ -102,6 +102,12 @@ func TestReadOutputPagination(t *testing.T) {
 	if _, err := s.ReadOutput(sid, 1, -1, 10); err == nil {
 		t.Fatal("negative offset accepted")
 	}
+	if _, err := s.ReadOutput("../../x", 1, 0, 10); err != store.ErrNotFound {
+		t.Fatalf("unsafe session id: %v", err)
+	}
+	if _, err := s.ReadOutput(sid, 0, 0, 10); err != store.ErrNotFound {
+		t.Fatalf("turn 0: %v", err)
+	}
 	if _, err := s.ReadOutput(sid, 1, 0, -1); err == nil {
 		t.Fatal("negative max accepted")
 	}

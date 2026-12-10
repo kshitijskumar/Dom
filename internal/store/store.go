@@ -439,6 +439,9 @@ type OutputSlice struct {
 // ReadOutput reads up to max bytes of output.txt from offset. A missing
 // output file reads as empty. Offsets are bytes and may split a UTF-8 rune.
 func (s *Store) ReadOutput(sid string, n int, offset int64, max int) (OutputSlice, error) {
+	if !ValidSessionID(sid) || n < 1 {
+		return OutputSlice{}, ErrNotFound
+	}
 	if offset < 0 || max < 0 {
 		return OutputSlice{}, fmt.Errorf("offset and max must not be negative")
 	}
