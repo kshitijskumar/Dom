@@ -204,9 +204,43 @@ func combineFailureText(stderrTail []byte, r provider.Result) string {
 func missingFlags(helpText string, required ...string) []string {
 	var missing []string
 	for _, f := range required {
-		if !strings.Contains(helpText, f) {
+		if !hasFlagToken(helpText, f) {
 			missing = append(missing, f)
 		}
 	}
 	return missing
+}
+
+func hasFlagToken(helpText, flag string) bool {
+	offset := 0
+	for {
+		idx := strings.Index(helpText[offset:], flag)
+		if idx < 0 {
+			return false
+		}
+		start := offset + idx
+		end := start + len(flag)
+		beforeOK := start == 0 || isFlagLeadingBoundary(helpText[start-1])
+		afterOK := end == len(helpText) || isFlagTrailingBoundary(helpText[end])
+		if beforeOK && afterOK {
+			return true
+		}
+		offset = start + len(flag)
+	}
+}
+
+func isFlagLeadingBoundary(b byte) bool {
+	switch b {
+	case ' ', '\t', '\n', '\r', '(', '[', ',':
+		return true
+	}
+	return false
+}
+
+func isFlagTrailingBoundary(b byte) bool {
+	switch b {
+	case ' ', '\t', '\n', '\r', ',', '=', ')', ']':
+		return true
+	}
+	return false
 }

@@ -302,3 +302,15 @@ func TestRunProbeCapsLongParentDeadline(t *testing.T) {
 		t.Fatalf("probe took %v, expected cap near %v", elapsed, defaultProbeTimeout)
 	}
 }
+
+func TestMissingFlagsTokenBoundaries(t *testing.T) {
+	help := "Usage:\n  --print-timeout <sec>\n  --output-format=json\n  -p, --settings <json>\n"
+	missing := missingFlags(help, "--print", "--output-format", "--settings")
+	if len(missing) != 1 || missing[0] != "--print" {
+		t.Fatalf("missingFlags = %v, want [--print]", missing)
+	}
+	helpWithPrint := help + "  --print <prompt>\n"
+	if got := missingFlags(helpWithPrint, "--print", "--output-format", "--settings"); len(got) != 0 {
+		t.Fatalf("missingFlags with --print = %v, want empty", got)
+	}
+}
