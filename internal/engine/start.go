@@ -227,12 +227,12 @@ func checkEffort(eff policy.Effort) error {
 }
 
 // prepareProvider clamps model and effort through the adapter and finds the CLI.
-func (e *Engine) prepareProvider(a provider.Adapter, providerName, model string, requested policy.Effort) (string, policy.Effort, string, error) {
-	effModel, effective, err := a.Resolve(model, requested)
+func (e *Engine) prepareProvider(a provider.Adapter, providerName, model string, requested policy.Effort) (effModel string, effective policy.Effort, binary string, err error) {
+	effModel, effective, err = a.Resolve(model, requested)
 	if err != nil {
 		return "", "", "", errs.New(errs.CodeInvalidRequest, err.Error())
 	}
-	binary, err := a.FindBinary(e.cfg.Providers[providerName].Binary)
+	binary, err = a.FindBinary(e.cfg.Providers[providerName].Binary)
 	if err != nil {
 		return "", "", "", errs.New(errs.CodeBinaryNotFound, err.Error())
 	}
