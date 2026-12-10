@@ -282,3 +282,22 @@ func TestLingeringStdoutHolderDoesNotHoldTurnOpen(t *testing.T) {
 	}
 	waitGone(t, w.Turn.CLIPgid)
 }
+
+func TestCancelTurnHonoursContext(t *testing.T) {
+	e := testutil.NewEnv(t, func(o *testutil.Options) { o.Grace = 5 * time.Second })
+	ready := tempFile(t)
+	r := start(t, e, nil, "", sc{Ready: ready, SleepMs: 60000, IgnoreTerm: true})
+	waitFile(t, ready)
+	c, cancel := contextWithTimeout(300 * time.Millisecond)
+	defer cancel()
+	begin := time.Now()
+	e.Engine.CancelTurn(c, engine.CancelRequest{SessionID: r.Session.ID, NoCascade: true})
+	if took := time.Since(begin); took > 3*time.Second {
+		t.Fatalf("CancelTurn ignored its context for %v", took)
+	}
+	// The cancellation itself still completes in the runner.
+	w := wait(t, e.Engine, r.Session.ID, r.Turn.TurnID)
+	if w.Turn.Status != store.StatusCancelled {
+		t.Fatalf("%+v", w.Turn)
+	}
+}

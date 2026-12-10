@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/kshitijskumar/dom/internal/platform"
@@ -31,7 +32,7 @@ func (e *Engine) CancelTurn(ctx context.Context, r CancelRequest) (CancelResult,
 	}
 	var res CancelResult
 	if target.Status == store.StatusRunning {
-		res.Turns = append(res.Turns, e.cancelOne(target))
+		res.Turns = append(res.Turns, e.cancelOne(ctx, target))
 	} else {
 		res.Turns = append(res.Turns, target)
 	}
@@ -50,6 +51,7 @@ func (e *Engine) CancelTurn(ctx context.Context, r CancelRequest) (CancelResult,
 			return res, err
 		}
 		frontier = frontier[:0]
+		var running []store.Turn
 		for _, c := range children {
 			if seen[c.ID] {
 				continue
@@ -57,11 +59,32 @@ func (e *Engine) CancelTurn(ctx context.Context, r CancelRequest) (CancelResult,
 			seen[c.ID] = true
 			frontier = append(frontier, c.ID)
 			if t, err := e.latestTurn(c.ID); err == nil && t.Status == store.StatusRunning {
-				res.Turns = append(res.Turns, e.cancelOne(t))
+				running = append(running, t)
 			}
+		}
+		// One level at a time, parents first; siblings stop together so
+		// their grace periods overlap instead of adding up.
+		res.Turns = append(res.Turns, e.cancelAll(ctx, running)...)
+		if err := ctx.Err(); err != nil {
+			return res, err
 		}
 	}
 	return res, nil
+}
+
+// cancelAll cancels turns concurrently and returns their final states.
+func (e *Engine) cancelAll(ctx context.Context, turns []store.Turn) []store.Turn {
+	out := make([]store.Turn, len(turns))
+	var wg sync.WaitGroup
+	for i, t := range turns {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			out[i] = e.cancelOne(ctx, t)
+		}()
+	}
+	wg.Wait()
+	return out
 }
 
 func (e *Engine) childrenOf(parents map[string]bool) ([]store.Session, error) {
@@ -80,7 +103,7 @@ func (e *Engine) childrenOf(parents map[string]bool) ([]store.Session, error) {
 }
 
 // cancelOne cancels a running turn and returns its final state.
-func (e *Engine) cancelOne(t store.Turn) store.Turn {
+func (e *Engine) cancelOne(ctx context.Context, t store.Turn) store.Turn {
 	sid := t.SessionID
 	_ = e.st.SetCancelMarker(sid, t.TurnNumber)
 	// A free session lock means the runner is dead: settle the turn
@@ -94,7 +117,7 @@ func (e *Engine) cancelOne(t store.Turn) store.Turn {
 		_ = platform.SignalCancel(cur.RunnerPID)
 	}
 	deadline := time.Now().Add(e.opts.Grace + 5*time.Second)
-	for time.Now().Before(deadline) {
+	for time.Now().Before(deadline) && ctx.Err() == nil {
 		cur := e.reload(t)
 		if cur.Status.Terminal() {
 			return cur
