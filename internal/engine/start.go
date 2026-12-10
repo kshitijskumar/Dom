@@ -376,7 +376,18 @@ func retryLock(try func() (*store.Lock, bool, error), holderFinished func() bool
 	}
 }
 
-// lockSession takes the session lock.
+// runnerAlive reports whether the turn's runner is still the process we
+// recorded. A runner not yet recorded (a launch in progress) counts as alive.
+func runnerAlive(t store.Turn) bool {
+	if t.RunnerPID == 0 {
+		return true
+	}
+	id, err := platform.ProcessIdentity(t.RunnerPID)
+	return err == nil && id == t.RunnerIdentity
+}
+
+// lockSession takes the session lock. It also retries while the holder is
+// only settling a crashed runner's turn, which a reconciler does under the lock.
 func (e *Engine) lockSession(sid string) (*store.Lock, error) {
 	return retryLock(
 		func() (*store.Lock, bool, error) {
@@ -386,7 +397,10 @@ func (e *Engine) lockSession(sid string) (*store.Lock, error) {
 			}
 			return l, ok, err
 		},
-		func() bool { t, _ := e.latestTurn(sid); return t.Status.Terminal() },
+		func() bool {
+			t, _ := e.latestTurn(sid)
+			return t.Status.Terminal() || (t.Status == store.StatusRunning && !runnerAlive(t))
+		},
 		func() error {
 			t, _ := e.latestTurn(sid)
 			return &errs.Error{Code: errs.CodeSessionBusy, Message: "session has an active turn",
