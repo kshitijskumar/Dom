@@ -96,6 +96,31 @@ func TestCancelCascade(t *testing.T) {
 	}
 }
 
+func TestCancelCascadeEscalatesToSigkill(t *testing.T) {
+	e := testutil.NewEnv(t)
+	cwd := e.Dir("stubborn")
+	ready := []string{tempFile(t), tempFile(t), tempFile(t)}
+	stubborn := func(r string, d *fakeprovider.Delegate) string {
+		return sc{Ready: r, SleepMs: 60000, IgnoreTerm: true, Grandchild: true, Delegate: d}.JSON()
+	}
+	grand := stubborn(ready[2], nil)
+	child := stubborn(ready[1], asyncDelegate(grand, cwd))
+	parent := start(t, e, nil, cwd, sc{Ready: ready[0], SleepMs: 60000, IgnoreTerm: true, Grandchild: true, Delegate: asyncDelegate(child, cwd)})
+	for _, r := range ready {
+		waitFile(t, r)
+	}
+	res, err := e.Engine.CancelTurn(ctx(), engine.CancelRequest{SessionID: parent.Session.ID})
+	if err != nil || len(res.Turns) != 3 {
+		t.Fatalf("%+v %v", res, err)
+	}
+	for _, tr := range res.Turns {
+		if tr.Status != store.StatusCancelled {
+			t.Errorf("turn %s is %s", tr.TurnID, tr.Status)
+		}
+		waitGone(t, tr.CLIPgid)
+	}
+}
+
 func TestCancelNoCascade(t *testing.T) {
 	e := testutil.NewEnv(t)
 	parent, turns := tree(t, e)
