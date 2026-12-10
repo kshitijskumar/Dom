@@ -170,7 +170,11 @@ var (
 	rateLimitPatterns = []string{
 		"rate limit",
 		"rate_limit",
-		"429",
+		"http 429",
+		"status 429",
+		"status code 429",
+		"error 429",
+		"429 too many",
 		"too many requests",
 		"quota exceeded",
 		"resource_exhausted",

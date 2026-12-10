@@ -243,3 +243,26 @@ func TestCapabilityCacheHitInvalidateAndNoCacheOnError(t *testing.T) {
 		t.Fatalf("expected recovery after cancelled context, got: %v", err)
 	}
 }
+
+func TestClassifyCommonAvoidsBare429FalsePositives(t *testing.T) {
+	for _, nonRateLimit := range []string{
+		"crash at main.go:429",
+		"worker pid 14290 exited unexpectedly",
+		"request id 8f429a failed",
+	} {
+		if got := classifyCommon(nonRateLimit); got != "cli_error" {
+			t.Errorf("classifyCommon(%q) = %q, want cli_error", nonRateLimit, got)
+		}
+	}
+	for _, rateLimit := range []string{
+		"http 429 from upstream",
+		"received status 429",
+		"status code 429",
+		"error 429: retry later",
+		"429 too many requests",
+	} {
+		if got := classifyCommon(rateLimit); got != "rate_limited" {
+			t.Errorf("classifyCommon(%q) = %q, want rate_limited", rateLimit, got)
+		}
+	}
+}
