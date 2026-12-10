@@ -18,7 +18,7 @@ import (
 
 func TestStartWaitCompleted(t *testing.T) {
 	e := testutil.NewEnv(t)
-	r := start(t, e, nil, "", sc{Out: []string{"raw line"}, Final: "hello", Stderr: "warn", Stats: nil})
+	r := start(t, e, nil, "", sc{Out: []string{"raw line"}, Final: "hello", Stderr: "warn", SleepMs: 50}, func(q *engine.StartRequest) { q.Label = "my label" })
 	if r.Turn.Status != store.StatusRunning && r.Turn.Status != store.StatusCompleted {
 		t.Fatalf("status %v", r.Turn.Status)
 	}
@@ -32,7 +32,7 @@ func TestStartWaitCompleted(t *testing.T) {
 		tr.RequestedEffort != policy.EffortMedium || tr.EffectiveEffort != policy.EffortMedium ||
 		tr.Permissions != policy.ReadOnly || tr.MaxChildPermission != policy.ReadOnly ||
 		tr.Depth != 1 || tr.Cwd != e.Cwd || tr.RunnerPID == 0 || tr.CLIPgid == 0 ||
-		tr.EndedAt == nil || tr.TranscriptPath == "" || tr.OutputPath == "" || tr.StartedAt.IsZero() {
+		tr.EndedAt == nil || tr.DurationMs <= 0 || tr.TranscriptPath == "" || tr.OutputPath == "" || tr.StartedAt.IsZero() {
 		t.Fatalf("incomplete metadata: %+v", tr)
 	}
 	raw, err := os.ReadFile(tr.TranscriptPath)
@@ -46,8 +46,11 @@ func TestStartWaitCompleted(t *testing.T) {
 	if ents, _ := os.ReadDir(e.Cwd); len(ents) != 0 {
 		t.Fatalf("files written under cwd: %v", ents)
 	}
+	if ls, err := e.Engine.ListSessions(ctx(), engine.ListFilter{}); err != nil || len(ls) != 1 || ls[0].Session.Label != "my label" {
+		t.Fatalf("ListSessions %+v %v", ls, err)
+	}
 	sd, err := e.Engine.GetSession(ctx(), r.Session.ID)
-	if err != nil || len(sd.Turns) != 1 || sd.Session.ProviderSessionID == "" || sd.Session.Cwd != e.Cwd {
+	if err != nil || len(sd.Turns) != 1 || sd.Session.ProviderSessionID == "" || sd.Session.Cwd != e.Cwd || sd.Session.Label != "my label" {
 		t.Fatalf("GetSession %+v %v", sd, err)
 	}
 }
@@ -224,6 +227,9 @@ func TestContinueWhileRunningIsBusy(t *testing.T) {
 	}
 	if code(err) != errs.CodeSessionBusy {
 		t.Fatalf("got %v", err)
+	}
+	if ee := err.(*errs.Error); ee.Holder == nil || ee.Holder.SessionID != r.Session.ID || ee.Holder.TurnID != r.Turn.TurnID {
+		t.Fatalf("busy holder %+v", ee.Holder)
 	}
 	wait(t, e.Engine, r.Session.ID, r.Turn.TurnID)
 }
