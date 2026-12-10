@@ -371,3 +371,16 @@ func TestSilentFreshStartOnResumeFailsExplicitly(t *testing.T) {
 		t.Fatalf("stored id changed to %q", after.Session.ProviderSessionID)
 	}
 }
+
+func TestWaitUsesConfiguredDefaultWaitSeconds(t *testing.T) {
+	e := testutil.NewEnv(t, func(o *testutil.Options) { o.ConfigExtra = "default_wait_seconds = 1\n" })
+	r := start(t, e, nil, "", sc{SleepMs: 6000})
+	begin := time.Now()
+	w, err := e.Engine.WaitTurn(ctx(), engine.WaitRequest{SessionID: r.Session.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(begin); w.Turn.Status != store.StatusRunning || took < 800*time.Millisecond || took > 3*time.Second {
+		t.Fatalf("status %s after %v", w.Turn.Status, took)
+	}
+}
