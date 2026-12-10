@@ -11,31 +11,48 @@ import (
 	"time"
 )
 
-var (
-	mockBuildOnce sync.Once
-	mockBuildDir  string
-	mockBuildBin  string
-	mockBuildErr  error
-)
+type cachedBinary struct {
+	name string
+	pkg  string
 
-func buildMockCLI(t testing.TB) string {
+	once sync.Once
+	dir  string
+	bin  string
+	err  error
+}
+
+func (b *cachedBinary) build(t testing.TB) string {
 	t.Helper()
-	mockBuildOnce.Do(func() {
-		mockBuildDir, mockBuildErr = os.MkdirTemp("", "mockcli-bin-")
-		if mockBuildErr != nil {
+	b.once.Do(func() {
+		b.dir, b.err = os.MkdirTemp("", b.name+"-bin-")
+		if b.err != nil {
 			return
 		}
-		mockBuildBin = filepath.Join(mockBuildDir, "mockcli")
-		cmd := exec.Command("go", "build", "-o", mockBuildBin, "./testdata/mockcli")
+		b.bin = filepath.Join(b.dir, b.name)
+		cmd := exec.Command("go", "build", "-o", b.bin, b.pkg)
 		if out, err := cmd.CombinedOutput(); err != nil {
-			mockBuildErr = &buildErr{err: err, out: string(out)}
+			b.err = &buildErr{err: err, out: string(out)}
 		}
 	})
-	if mockBuildErr != nil {
-		t.Fatalf("build mockcli: %v", mockBuildErr)
+	if b.err != nil {
+		t.Fatalf("build %s: %v", b.name, b.err)
 	}
-	return mockBuildBin
+	return b.bin
 }
+
+func (b *cachedBinary) cleanup() {
+	if b.dir != "" {
+		os.RemoveAll(b.dir)
+	}
+}
+
+var (
+	mockCLIBinary = cachedBinary{name: "mockcli", pkg: "./testdata/mockcli"}
+	domCLIBinary  = cachedBinary{name: "dom", pkg: "github.com/kshitijskumar/dom/cmd/dom"}
+)
+
+func buildMockCLI(t testing.TB) string   { return mockCLIBinary.build(t) }
+func buildDomBinary(t testing.TB) string { return domCLIBinary.build(t) }
 
 type buildErr struct {
 	err error
@@ -62,12 +79,8 @@ func copyMockAs(t testing.TB, name string) string {
 
 func TestMain(m *testing.M) {
 	code := m.Run()
-	if mockBuildDir != "" {
-		os.RemoveAll(mockBuildDir)
-	}
-	if domBuildDir != "" {
-		os.RemoveAll(domBuildDir)
-	}
+	mockCLIBinary.cleanup()
+	domCLIBinary.cleanup()
 	os.Exit(code)
 }
 

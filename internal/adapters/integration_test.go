@@ -4,11 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -17,32 +15,6 @@ import (
 	"github.com/kshitijskumar/dom/internal/policy"
 	"github.com/kshitijskumar/dom/internal/store"
 )
-
-var (
-	domBuildOnce sync.Once
-	domBuildDir  string
-	domBuildBin  string
-	domBuildErr  error
-)
-
-func buildDomBinary(t testing.TB) string {
-	t.Helper()
-	domBuildOnce.Do(func() {
-		domBuildDir, domBuildErr = os.MkdirTemp("", "dom-bin-")
-		if domBuildErr != nil {
-			return
-		}
-		domBuildBin = filepath.Join(domBuildDir, "dom")
-		cmd := exec.Command("go", "build", "-o", domBuildBin, "github.com/kshitijskumar/dom/cmd/dom")
-		if out, err := cmd.CombinedOutput(); err != nil {
-			domBuildErr = &buildErr{err: err, out: string(out)}
-		}
-	})
-	if domBuildErr != nil {
-		t.Fatalf("build cmd/dom: %v", domBuildErr)
-	}
-	return domBuildBin
-}
 
 type mockScenario struct {
 	Record          string   `json:"record,omitempty"`
