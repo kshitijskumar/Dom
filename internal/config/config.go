@@ -101,7 +101,7 @@ func (c Config) Validate(providers []string) error {
 		known[p] = true
 	}
 	if !policy.ValidEffort(c.DefaultEffort) {
-		return fmt.Errorf("config: default_effort %q must be one of low, medium, high, max", c.DefaultEffort)
+		return fmt.Errorf("config: default_effort %q must be one of %s", c.DefaultEffort, policy.EffortChoices())
 	}
 	for _, kv := range []struct {
 		key string
@@ -127,7 +127,7 @@ func (c Config) Validate(providers []string) error {
 		case !known[a.Provider]:
 			return fmt.Errorf("config: aliases.%s.provider %q is not a registered provider", name, a.Provider)
 		case a.Effort != "" && !policy.ValidEffort(a.Effort):
-			return fmt.Errorf("config: aliases.%s.effort %q must be one of low, medium, high, max", name, a.Effort)
+			return fmt.Errorf("config: aliases.%s.effort %q must be one of %s", name, a.Effort, policy.EffortChoices())
 		}
 	}
 	for _, name := range sortedKeys(c.Providers) {

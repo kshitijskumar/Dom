@@ -27,6 +27,16 @@ var tierNames = map[Tier]string{
 
 func (t Tier) String() string { return tierNames[t] }
 
+// TierChoices lists the tier names, weakest first, for error messages.
+func TierChoices() string {
+	return ReadOnly.String() + ", " + WorkspaceWrite.String() + ", " + FullAccess.String()
+}
+
+// EffortChoices lists the effort levels, lowest first, for error messages.
+func EffortChoices() string {
+	return string(EffortLow) + ", " + string(EffortMedium) + ", " + string(EffortHigh) + ", " + string(EffortMax)
+}
+
 // ParseTier converts a tier name; the empty string is TierUnset.
 func ParseTier(s string) (Tier, error) {
 	if s == "" {
@@ -37,7 +47,7 @@ func ParseTier(s string) (Tier, error) {
 			return t, nil
 		}
 	}
-	return TierUnset, fmt.Errorf("invalid permission tier %q (want read-only, workspace-write or full-access)", s)
+	return TierUnset, fmt.Errorf("invalid permission tier %q (want %s)", s, TierChoices())
 }
 
 func (t Tier) MarshalText() ([]byte, error) { return []byte(t.String()), nil }
