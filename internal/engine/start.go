@@ -62,9 +62,9 @@ type launchSpec struct {
 
 // StartSession creates a session and launches its first turn.
 func (e *Engine) StartSession(ctx context.Context, req StartRequest) (StartResult, error) {
-	caller, err := policy.CallerFromEnv(e.opts.Getenv)
+	caller, err := e.caller()
 	if err != nil {
-		return StartResult{}, errs.New(errs.CodeInvalidCallerEnv, err.Error())
+		return StartResult{}, err
 	}
 	if req.Prompt == "" {
 		return StartResult{}, errNoPrompt()
@@ -151,9 +151,9 @@ func (e *Engine) StartSession(ctx context.Context, req StartRequest) (StartResul
 
 // ContinueSession launches a follow-up turn in an existing session.
 func (e *Engine) ContinueSession(ctx context.Context, req ContinueRequest) (store.Turn, error) {
-	caller, err := policy.CallerFromEnv(e.opts.Getenv)
+	caller, err := e.caller()
 	if err != nil {
-		return store.Turn{}, errs.New(errs.CodeInvalidCallerEnv, err.Error())
+		return store.Turn{}, err
 	}
 	if err := e.checkDepth(caller); err != nil {
 		return store.Turn{}, err
@@ -209,6 +209,15 @@ func (e *Engine) ContinueSession(ctx context.Context, req ContinueRequest) (stor
 		sess: sess, lock: lock, adapter: adapter, binary: binary, tier: tier,
 		requested: requested, effective: effective, prompt: req.Prompt, caller: caller,
 	})
+}
+
+// caller reads the nesting state from the environment, failing closed.
+func (e *Engine) caller() (policy.Caller, error) {
+	c, err := policy.CallerFromEnv(e.opts.Getenv)
+	if err != nil {
+		return policy.Caller{}, errs.New(errs.CodeInvalidCallerEnv, err.Error())
+	}
+	return c, nil
 }
 
 func errNoPrompt() error { return errs.New(errs.CodeInvalidRequest, "prompt is required") }
