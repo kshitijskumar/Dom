@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -30,7 +31,8 @@ type Engine struct {
 	opts      Options
 	cfg       config.Config
 	st        *store.Store
-	pruneOnce sync.Once
+	pruneMu   sync.Mutex
+	lastPrune time.Time
 }
 
 // Open resolves directories, loads and validates the config, and opens the
@@ -79,3 +81,18 @@ func Open(o Options) (*Engine, error) {
 
 // Config returns the effective configuration.
 func (e *Engine) Config() config.Config { return e.cfg }
+
+const lazyPruneEvery = time.Hour
+
+// lazyPrune prunes at most once per lazyPruneEvery; the first call always
+// prunes. It runs detached from any caller's context and ignores errors.
+func (e *Engine) lazyPrune() {
+	e.pruneMu.Lock()
+	defer e.pruneMu.Unlock()
+	now := e.opts.Now()
+	if !e.lastPrune.IsZero() && now.Sub(e.lastPrune) < lazyPruneEvery {
+		return
+	}
+	e.lastPrune = now
+	_, _ = e.Prune(context.Background())
+}

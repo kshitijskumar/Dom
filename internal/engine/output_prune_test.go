@@ -96,24 +96,37 @@ func TestPrune(t *testing.T) {
 	wait(t, e.Engine, running.Session.ID, running.Turn.TurnID)
 }
 
-func TestLazyPruneRunsOnceOnStart(t *testing.T) {
+func TestLazyPruneAtMostOncePerHour(t *testing.T) {
 	e := testutil.NewEnv(t)
-	a := start(t, e, nil, "", sc{})
-	wait(t, e.Engine, a.Session.ID, a.Turn.TurnID)
-	future := e.NewEngine(testutil.Options{Now: func() time.Time { return time.Now().Add(40 * 24 * time.Hour) }})
+	base := time.Now().Add(40 * 24 * time.Hour)
+	var offset time.Duration
+	future := e.NewEngine(testutil.Options{Now: func() time.Time { return base.Add(offset) }})
+	mk := func() engine.StartResult {
+		r := start(t, e, nil, "", sc{})
+		wait(t, e.Engine, r.Session.ID, r.Turn.TurnID)
+		return r
+	}
+	a := mk()
 	if _, err := tryStart(future, e, e.Dir("x"), sc{}); err != nil {
 		t.Fatal(err)
 	}
 	if sessionDirExists(e, a.Session.ID) {
-		t.Fatal("lazy prune did not remove the aged session")
+		t.Fatal("the first start did not prune the aged session")
 	}
-	b := start(t, e, nil, "", sc{})
-	wait(t, e.Engine, b.Session.ID, b.Turn.TurnID)
+	b := mk()
+	offset = 30 * time.Minute
 	if _, err := tryStart(future, e, e.Dir("y"), sc{}); err != nil {
 		t.Fatal(err)
 	}
 	if !sessionDirExists(e, b.Session.ID) {
-		t.Fatal("lazy prune ran a second time")
+		t.Fatal("pruned again within the hour")
+	}
+	offset = 61 * time.Minute
+	if _, err := tryStart(future, e, e.Dir("z"), sc{}); err != nil {
+		t.Fatal(err)
+	}
+	if sessionDirExists(e, b.Session.ID) {
+		t.Fatal("did not prune again after an hour")
 	}
 }
 

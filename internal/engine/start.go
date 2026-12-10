@@ -65,8 +65,7 @@ func (e *Engine) StartSession(ctx context.Context, req StartRequest) (StartResul
 	if err != nil {
 		return StartResult{}, errf(CodeInvalidCallerEnv, err.Error())
 	}
-	// Detached from ctx: a short-lived first caller must not spend the once.
-	e.pruneOnce.Do(func() { _, _ = e.Prune(context.Background()) })
+	e.lazyPrune()
 
 	if req.Prompt == "" {
 		return StartResult{}, errNoPrompt()
