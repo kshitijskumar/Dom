@@ -203,6 +203,36 @@ func TestAgyBuildCommand(t *testing.T) {
 	}); err == nil {
 		t.Fatal("expected error on empty prompt file")
 	}
+
+	// Prompt containing NUL byte fails early.
+	nulFile := filepath.Join(t.TempDir(), "nul.txt")
+	if err := os.WriteFile(nulFile, []byte("hello\x00world"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.BuildCommand(provider.CommandRequest{
+		Binary:      bin,
+		Model:       "gemini-4-neon",
+		Effort:      policy.EffortLow,
+		Permissions: policy.ReadOnly,
+		PromptPath:  nulFile,
+	}); err == nil || !strings.Contains(err.Error(), "NUL") {
+		t.Fatalf("expected NUL byte error, got %v", err)
+	}
+
+	// Prompt exceeding 120 KiB fails early.
+	bigFile := filepath.Join(t.TempDir(), "big.txt")
+	if err := os.WriteFile(bigFile, []byte(strings.Repeat("a", agyMaxPromptBytes+1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.BuildCommand(provider.CommandRequest{
+		Binary:      bin,
+		Model:       "gemini-4-neon",
+		Effort:      policy.EffortLow,
+		Permissions: policy.ReadOnly,
+		PromptPath:  bigFile,
+	}); err == nil || !strings.Contains(err.Error(), "exceeds maximum") {
+		t.Fatalf("expected max prompt size error, got %v", err)
+	}
 }
 
 func TestAgyReadOnlyFailClosed(t *testing.T) {
