@@ -44,10 +44,10 @@ func Open(o Options) (*Engine, error) {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	if o.Grace == 0 {
+	if o.Grace <= 0 {
 		o.Grace = 5 * time.Second
 	}
-	if o.PollInterval == 0 {
+	if o.PollInterval <= 0 {
 		o.PollInterval = 250 * time.Millisecond
 	}
 	if o.RunnerPath == "" {

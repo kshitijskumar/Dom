@@ -409,3 +409,15 @@ func TestHugeStdoutLineIsLoggedButNotParsed(t *testing.T) {
 		t.Fatalf("raw log lost bytes: %v %v", st, err)
 	}
 }
+
+func TestOpenDefaultsNonPositiveDurations(t *testing.T) {
+	e := testutil.NewEnv(t)
+	eng, err := engine.Open(engine.Options{Registry: fakeprovider.Registry(e.Adapter), RunnerPath: e.Domtest, PollInterval: -1, Grace: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := start(t, e, eng, "", sc{Final: "ok"})
+	if w := wait(t, eng, r.Session.ID, r.Turn.TurnID); w.Output.Content != "ok" {
+		t.Fatalf("%+v", w)
+	}
+}
