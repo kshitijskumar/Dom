@@ -57,7 +57,7 @@ func TestTurnIDParsing(t *testing.T) {
 	if err != nil || got != sid || n != 7 {
 		t.Fatalf("%v %v %v", got, n, err)
 	}
-	for _, bad := range []string{"", "x", sid, sid + "-0", sid + "-x", "../x-1"} {
+	for _, bad := range []string{"", "x", sid, sid + "-0", sid + "-x", sid + "-01", sid + "-+1", "../x-1"} {
 		if _, _, err := store.ParseTurnID(bad); err == nil {
 			t.Errorf("%q accepted", bad)
 		}

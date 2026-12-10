@@ -148,7 +148,7 @@ func ParseTurnID(id string) (sid string, n int, err error) {
 		return "", 0, fmt.Errorf("malformed turn id %q", id)
 	}
 	n, err = strconv.Atoi(id[i+1:])
-	if err != nil || n < 1 || !ValidSessionID(id[:i]) {
+	if err != nil || n < 1 || strconv.Itoa(n) != id[i+1:] || !ValidSessionID(id[:i]) {
 		return "", 0, fmt.Errorf("malformed turn id %q", id)
 	}
 	return id[:i], n, nil
