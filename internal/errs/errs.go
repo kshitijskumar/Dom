@@ -2,6 +2,8 @@
 // so every failure carries a stable machine-readable code.
 package errs
 
+import "errors"
+
 // Code is a stable error code.
 type Code string
 
@@ -38,6 +40,15 @@ type Error struct {
 
 // New builds an Error.
 func New(code Code, msg string) *Error { return &Error{Code: code, Message: msg} }
+
+// CodeOf returns the code of the *Error in err's chain, or "" when there is none.
+func CodeOf(err error) Code {
+	var e *Error
+	if errors.As(err, &e) {
+		return e.Code
+	}
+	return ""
+}
 
 func (e *Error) Error() string { return string(e.Code) + ": " + e.Message }
 

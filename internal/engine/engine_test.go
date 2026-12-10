@@ -3,7 +3,6 @@ package engine_test
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -13,7 +12,6 @@ import (
 	"time"
 
 	"github.com/kshitijskumar/dom/internal/engine"
-	"github.com/kshitijskumar/dom/internal/errs"
 	"github.com/kshitijskumar/dom/internal/platform"
 	"github.com/kshitijskumar/dom/internal/policy"
 	"github.com/kshitijskumar/dom/internal/store"
@@ -71,14 +69,6 @@ func wait(t *testing.T, eng *engine.Engine, sid, tid string) engine.WaitResult {
 	}
 	t.Fatal("turn did not finish")
 	return engine.WaitResult{}
-}
-
-func code(err error) errs.Code {
-	var ee *errs.Error
-	if errors.As(err, &ee) {
-		return ee.Code
-	}
-	return ""
 }
 
 func tempFile(t *testing.T) string { return filepath.Join(t.TempDir(), "f") }

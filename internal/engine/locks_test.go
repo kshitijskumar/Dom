@@ -32,7 +32,7 @@ func TestWriteLockConflictAndHandoff(t *testing.T) {
 	waitFile(t, ready)
 	_, err := tryStart(nil, e, "", sc{}, perm(policy.WorkspaceWrite))
 	var ee *errs.Error
-	if code(err) != errs.CodeWriteLocked {
+	if errs.CodeOf(err) != errs.CodeWriteLocked {
 		t.Fatalf("got %v", err)
 	}
 	ee = err.(*errs.Error)
@@ -89,7 +89,7 @@ func TestSpawnFailureLeavesNothingBehind(t *testing.T) {
 	e := testutil.NewEnv(t)
 	bad := e.NewEngine(testutil.Options{RunnerPath: "/nonexistent/runner"})
 	_, err := tryStart(bad, e, "", sc{}, perm(policy.WorkspaceWrite))
-	if code(err) != errs.CodeSpawnFailed {
+	if errs.CodeOf(err) != errs.CodeSpawnFailed {
 		t.Fatalf("got %v", err)
 	}
 	if ls, _ := e.Engine.ListSessions(ctx(), engine.ListFilter{}); len(ls) != 0 {
@@ -103,7 +103,7 @@ func TestSpawnFailureLeavesNothingBehind(t *testing.T) {
 
 	// On continue the failed turn is kept as history and the locks are free.
 	_, err = bad.ContinueSession(ctx(), engine.ContinueRequest{SessionID: r.Session.ID, Prompt: "x"})
-	if code(err) != errs.CodeSpawnFailed {
+	if errs.CodeOf(err) != errs.CodeSpawnFailed {
 		t.Fatalf("got %v", err)
 	}
 	sd, _ := e.Engine.GetSession(ctx(), r.Session.ID)

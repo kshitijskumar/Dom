@@ -1,7 +1,6 @@
 package policy_test
 
 import (
-	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -34,24 +33,17 @@ func TestCallerFromEnv(t *testing.T) {
 }
 
 func TestCheckTier(t *testing.T) {
-	code := func(err error) errs.Code {
-		var ce *errs.Error
-		if errors.As(err, &ce) {
-			return ce.Code
-		}
-		return ""
-	}
 	if err := policy.CheckTier(policy.WorkspaceWrite, policy.Caller{}, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := code(policy.CheckTier(policy.FullAccess, policy.Caller{}, false)); got != errs.CodeFullAccessOff {
+	if got := errs.CodeOf(policy.CheckTier(policy.FullAccess, policy.Caller{}, false)); got != errs.CodeFullAccessOff {
 		t.Fatalf("got %q", got)
 	}
 	if err := policy.CheckTier(policy.FullAccess, policy.Caller{}, true); err != nil {
 		t.Fatal(err)
 	}
 	c := policy.Caller{Ceiling: policy.ReadOnly}
-	if got := code(policy.CheckTier(policy.WorkspaceWrite, c, true)); got != errs.CodeAboveCeiling {
+	if got := errs.CodeOf(policy.CheckTier(policy.WorkspaceWrite, c, true)); got != errs.CodeAboveCeiling {
 		t.Fatalf("got %q", got)
 	}
 	if err := policy.CheckTier(policy.ReadOnly, c, false); err != nil {

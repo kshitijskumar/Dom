@@ -43,10 +43,10 @@ func TestOutputPaginationAndInlineCap(t *testing.T) {
 	if err != nil || sl.Content != "" || sl.NextOffset != size {
 		t.Fatalf("past end: %+v %v", sl, err)
 	}
-	if _, err := e.Engine.ReadOutput(ctx(), engine.ReadRequest{SessionID: r.Session.ID, Offset: -1}); code(err) != errs.CodeInvalidRequest {
+	if _, err := e.Engine.ReadOutput(ctx(), engine.ReadRequest{SessionID: r.Session.ID, Offset: -1}); errs.CodeOf(err) != errs.CodeInvalidRequest {
 		t.Fatalf("negative offset: %v", err)
 	}
-	if _, err := e.Engine.ReadOutput(ctx(), engine.ReadRequest{SessionID: r.Session.ID, TurnID: r.Session.ID + "-5"}); code(err) != errs.CodeNotFound {
+	if _, err := e.Engine.ReadOutput(ctx(), engine.ReadRequest{SessionID: r.Session.ID, TurnID: r.Session.ID + "-5"}); errs.CodeOf(err) != errs.CodeNotFound {
 		t.Fatalf("unknown turn: %v", err)
 	}
 }
@@ -91,7 +91,7 @@ func TestPrune(t *testing.T) {
 	if ls, _ := e.Engine.ListSessions(ctx(), engine.ListFilter{Cwd: e.Cwd}); len(ls) != 0 {
 		t.Fatalf("cwd marker of the pruned session remains: %+v", ls)
 	}
-	if _, err := e.Engine.GetSession(ctx(), old.Session.ID); code(err) != errs.CodeNotFound {
+	if _, err := e.Engine.GetSession(ctx(), old.Session.ID); errs.CodeOf(err) != errs.CodeNotFound {
 		t.Fatalf("pruned session: %v", err)
 	}
 	wait(t, e.Engine, running.Session.ID, running.Turn.TurnID)

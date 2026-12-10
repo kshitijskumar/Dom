@@ -107,7 +107,7 @@ func TestStartValidation(t *testing.T) {
 		"full access off": {func(r *engine.StartRequest) { r.Permissions = policy.FullAccess }, errs.CodeFullAccessOff},
 	} {
 		_, err := tryStart(nil, e, "", sc{}, tc.mut)
-		if code(err) != tc.want {
+		if errs.CodeOf(err) != tc.want {
 			t.Errorf("%s: got %v want %s", name, err, tc.want)
 		}
 	}
@@ -124,7 +124,7 @@ func TestFullAccessWhenEnabledAndTierUnsupported(t *testing.T) {
 	}
 	e.Adapter.RefuseFullAccess = true
 	_, err := tryStart(nil, e, e.Dir("other"), sc{}, perm(policy.FullAccess))
-	if code(err) != errs.CodeTierUnsupported {
+	if errs.CodeOf(err) != errs.CodeTierUnsupported {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -188,10 +188,10 @@ func TestContinue(t *testing.T) {
 
 func TestContinueErrors(t *testing.T) {
 	e := testutil.NewEnv(t)
-	if _, err := e.Engine.ContinueSession(ctx(), engine.ContinueRequest{SessionID: "0123456789abcdef01234567", Prompt: "x"}); code(err) != errs.CodeNotFound {
+	if _, err := e.Engine.ContinueSession(ctx(), engine.ContinueRequest{SessionID: "0123456789abcdef01234567", Prompt: "x"}); errs.CodeOf(err) != errs.CodeNotFound {
 		t.Fatalf("unknown session: %v", err)
 	}
-	if _, err := e.Engine.ContinueSession(ctx(), engine.ContinueRequest{SessionID: "../..", Prompt: "x"}); code(err) != errs.CodeNotFound {
+	if _, err := e.Engine.ContinueSession(ctx(), engine.ContinueRequest{SessionID: "../..", Prompt: "x"}); errs.CodeOf(err) != errs.CodeNotFound {
 		t.Fatalf("unsafe id: %v", err)
 	}
 	// A turn that failed before the CLI reported a provider session.
@@ -205,7 +205,7 @@ func TestContinueErrors(t *testing.T) {
 	b, _ := os.ReadFile(sessPath)
 	b = []byte(strings.Replace(string(b), `"provider_session_id"`, `"x_provider_session_id"`, 1))
 	os.WriteFile(sessPath, b, 0o600)
-	if _, err := e.Engine.ContinueSession(ctx(), engine.ContinueRequest{SessionID: r.Session.ID, Prompt: "x"}); code(err) != errs.CodeNoProviderSession {
+	if _, err := e.Engine.ContinueSession(ctx(), engine.ContinueRequest{SessionID: r.Session.ID, Prompt: "x"}); errs.CodeOf(err) != errs.CodeNoProviderSession {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -214,19 +214,19 @@ func TestContinueWhileRunningIsBusy(t *testing.T) {
 	e := testutil.NewEnv(t)
 	r := start(t, e, nil, "", sc{Ready: tempFile(t) + "-ready", SleepMs: 1500})
 	_, err := e.Engine.ContinueSession(ctx(), engine.ContinueRequest{SessionID: r.Session.ID, Prompt: "x"})
-	if code(err) != errs.CodeSessionBusy && code(err) != errs.CodeNoProviderSession {
+	if errs.CodeOf(err) != errs.CodeSessionBusy && errs.CodeOf(err) != errs.CodeNoProviderSession {
 		t.Fatalf("got %v", err)
 	}
 	// Once the CLI has reported its session id, a second send is busy.
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		_, err = e.Engine.ContinueSession(ctx(), engine.ContinueRequest{SessionID: r.Session.ID, Prompt: "x"})
-		if code(err) == errs.CodeSessionBusy {
+		if errs.CodeOf(err) == errs.CodeSessionBusy {
 			break
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	if code(err) != errs.CodeSessionBusy {
+	if errs.CodeOf(err) != errs.CodeSessionBusy {
 		t.Fatalf("got %v", err)
 	}
 	if ee := err.(*errs.Error); ee.Holder == nil || ee.Holder.SessionID != r.Session.ID || ee.Holder.TurnID != r.Turn.TurnID {

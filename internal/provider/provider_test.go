@@ -1,7 +1,6 @@
 package provider_test
 
 import (
-	"errors"
 	"testing"
 
 	"github.com/kshitijskumar/dom/internal/config"
@@ -12,14 +11,6 @@ import (
 )
 
 func reg() provider.Registry { return fakeprovider.Registry(&fakeprovider.Adapter{}) }
-
-func code(err error) errs.Code {
-	var re *errs.Error
-	if errors.As(err, &re) {
-		return re.Code
-	}
-	return ""
-}
 
 func TestResolveDefaultAlias(t *testing.T) {
 	_, al, err := provider.Resolve(reg(), config.Default(), "", "fake-deep")
@@ -55,7 +46,7 @@ func TestResolveErrors(t *testing.T) {
 		{"fake", "", errs.CodeInvalidRequest},
 	} {
 		_, _, err := provider.Resolve(reg(), config.Default(), tc.provider, tc.model)
-		if code(err) != tc.want {
+		if errs.CodeOf(err) != tc.want {
 			t.Errorf("%+v: got %v want %s", tc, err, tc.want)
 		}
 	}
@@ -80,7 +71,7 @@ func (t *twin) DefaultAliases() map[string]provider.Alias {
 
 func TestAmbiguousDefaultAlias(t *testing.T) {
 	r := provider.Registry{"one": &twin{name: "one"}, "two": &twin{name: "two"}}
-	if _, _, err := provider.Resolve(r, config.Default(), "", "shared"); code(err) != errs.CodeAmbiguousModel {
+	if _, _, err := provider.Resolve(r, config.Default(), "", "shared"); errs.CodeOf(err) != errs.CodeAmbiguousModel {
 		t.Fatalf("got %v", err)
 	}
 	// A config alias of that name wins, and an explicit provider needs no alias.
