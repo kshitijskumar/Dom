@@ -29,9 +29,10 @@ func TestTimeoutKillsGroupIncludingTermIgnorers(t *testing.T) {
 }
 
 func TestRealFiveSecondGrace(t *testing.T) {
+	// Grace is left unset so the production default is what gets exercised.
 	e := testutil.NewEnv(t, func(o *testutil.Options) {
 		o.ConfigExtra = "default_timeout_seconds = 1\n"
-		o.Grace = 5 * time.Second
+		o.Grace = -1
 	})
 	r := start(t, e, nil, "", sc{SleepMs: 60000, IgnoreTerm: true})
 	w := wait(t, e.Engine, r.Session.ID, r.Turn.TurnID)

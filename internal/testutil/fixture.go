@@ -60,7 +60,7 @@ func Cleanup() {
 // Options customises NewEnv.
 type Options struct {
 	ConfigExtra      string            // placed before the provider table in config.toml
-	Grace            time.Duration     // default 200ms
+	Grace            time.Duration     // default 200ms; negative selects the engine default (5s)
 	Caller           map[string]string // DOM_* caller env for the engine (nil = none)
 	RunnerPath       string            // default the domtest binary
 	Now              func() time.Time
@@ -144,12 +144,16 @@ func (e *Env) NewEngine(o Options) *engine.Engine {
 		caller := o.Caller
 		getenv = func(k string) string { return caller[k] }
 	}
+	grace := o.Grace
+	if grace < 0 {
+		grace = 0
+	}
 	eng, err := engine.Open(engine.Options{
 		Registry:     fakeprovider.Registry(e.Adapter),
 		RunnerPath:   runner,
 		Getenv:       getenv,
 		Now:          o.Now,
-		Grace:        o.Grace,
+		Grace:        grace,
 		PollInterval: 20 * time.Millisecond,
 	})
 	if err != nil {
