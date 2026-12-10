@@ -220,6 +220,7 @@ func (p *codexParser) Feed(line []byte) {
 		} else {
 			p.turnFailedError = "codex turn failed"
 		}
+		p.finalMessage = ""
 	case "error":
 		if ev.Message != "" {
 			p.fallbackError = ev.Message

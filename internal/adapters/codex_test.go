@@ -184,11 +184,13 @@ func TestCodexParserAndClassify(t *testing.T) {
 		t.Fatal("CheckResume mismatched ID should fail")
 	}
 
-	// turn.failed populates ErrorDetail.
+	// turn.failed populates ErrorDetail and clears any partial agent message.
 	pFail := c.NewParser()
+	pFail.Feed([]byte(`{"type":"item.updated","item":{"type":"agent_message","text":"partial"}}`))
 	pFail.Feed([]byte(`{"type":"turn.failed","error":{"message":"401 Unauthorized"}}`))
-	if got := pFail.Result().ErrorDetail; got != "401 Unauthorized" {
-		t.Fatalf("turn.failed ErrorDetail = %q", got)
+	failRes := pFail.Result()
+	if failRes.ErrorDetail != "401 Unauthorized" || failRes.FinalMessage != "" {
+		t.Fatalf("turn.failed result = %+v, want ErrorDetail=401 Unauthorized and empty FinalMessage", failRes)
 	}
 
 	// ClassifyFailure.
