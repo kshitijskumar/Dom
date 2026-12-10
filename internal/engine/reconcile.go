@@ -32,10 +32,7 @@ func (e *Engine) reconcileLocked(sid string) {
 	}
 	if t.CLIPgid > 0 && platform.GroupAlive(t.CLIPgid) {
 		platform.SignalGroup(t.CLIPgid, true)
-		end := time.Now().Add(orphanKillWait)
-		for platform.GroupAlive(t.CLIPgid) && time.Now().Before(end) {
-			time.Sleep(20 * time.Millisecond)
-		}
+		platform.WaitGroupGone(t.CLIPgid, orphanKillWait)
 	}
 	now := e.opts.Now()
 	if e.st.Cancelled(sid, t.TurnNumber) {

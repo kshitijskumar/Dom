@@ -25,8 +25,6 @@ const (
 	failureDetailMax = 2 << 10
 	progressEvery    = time.Second
 	drainTimeout     = 2 * time.Second
-	killWait         = 2 * time.Second
-	pollEvery        = 50 * time.Millisecond
 )
 
 // Inherited lock descriptors: the session lock and, for write turns, the
@@ -208,12 +206,12 @@ loop:
 		case waitErr = <-waitCh:
 			break loop
 		case <-timer.C:
-			teardown(pgid, grace)
+			platform.TerminateGroup(pgid, grace)
 			waitErr = <-waitCh
 			status = store.StatusTimedOut
 			break loop
 		case <-r.cancelCh:
-			teardown(pgid, grace)
+			platform.TerminateGroup(pgid, grace)
 			waitErr = <-waitCh
 			status = store.StatusCancelled
 			break loop
@@ -228,7 +226,7 @@ loop:
 		}
 	}
 	if platform.GroupAlive(pgid) {
-		teardown(pgid, grace)
+		platform.TerminateGroup(pgid, grace)
 	}
 	// A holder outside the group cannot keep the turn open.
 	deadline := time.Now().Add(drainTimeout)
@@ -265,26 +263,6 @@ func exitCode(err error) int {
 		return ee.ExitCode()
 	}
 	return -1
-}
-
-// teardown sends SIGTERM to the group, waits up to grace, then SIGKILLs.
-func teardown(pgid int, grace time.Duration) {
-	platform.SignalGroup(pgid, false)
-	if !waitGone(pgid, grace) {
-		platform.SignalGroup(pgid, true)
-		waitGone(pgid, killWait)
-	}
-}
-
-func waitGone(pgid int, d time.Duration) bool {
-	end := time.Now().Add(d)
-	for platform.GroupAlive(pgid) {
-		if time.Now().After(end) {
-			return false
-		}
-		time.Sleep(pollEvery)
-	}
-	return true
 }
 
 // finish persists the final state: output, session, then the turn record.
