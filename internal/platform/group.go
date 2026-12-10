@@ -19,12 +19,16 @@ func WaitGroupGone(pgid int, d time.Duration) bool {
 	return true
 }
 
-// TerminateGroup sends SIGTERM, waits up to grace, then SIGKILLs and waits
-// briefly for the group to vanish.
+// TerminateGroup sends SIGTERM, waits up to grace, then falls back to KillGroup.
 func TerminateGroup(pgid int, grace time.Duration) {
 	SignalGroup(pgid, false)
 	if !WaitGroupGone(pgid, grace) {
-		SignalGroup(pgid, true)
-		WaitGroupGone(pgid, killWait)
+		KillGroup(pgid)
 	}
+}
+
+// KillGroup sends SIGKILL and waits briefly for the group to vanish.
+func KillGroup(pgid int) {
+	SignalGroup(pgid, true)
+	WaitGroupGone(pgid, killWait)
 }

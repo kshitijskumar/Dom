@@ -1,14 +1,10 @@
 package engine
 
 import (
-	"time"
-
 	"github.com/kshitijskumar/dom/internal/errs"
 	"github.com/kshitijskumar/dom/internal/platform"
 	"github.com/kshitijskumar/dom/internal/store"
 )
-
-const orphanKillWait = 2 * time.Second
 
 // reconcile settles a session whose latest turn says running but whose
 // runner is gone. A held session lock means a live runner: nothing to do.
@@ -32,8 +28,7 @@ func (e *Engine) reconcileLocked(sid string) {
 		return
 	}
 	if t.CLIPgid > 0 && platform.GroupAlive(t.CLIPgid) && sameGroup(t) {
-		platform.SignalGroup(t.CLIPgid, true)
-		platform.WaitGroupGone(t.CLIPgid, orphanKillWait)
+		platform.KillGroup(t.CLIPgid)
 	}
 	now := e.opts.Now()
 	if e.st.Cancelled(sid, t.TurnNumber) {
