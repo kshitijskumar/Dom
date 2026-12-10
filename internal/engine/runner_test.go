@@ -2,6 +2,7 @@ package engine_test
 
 import (
 	"bufio"
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -555,4 +556,20 @@ func TestNewWriteTurnWaitsForAConcurrentReconcileOfTheCrashedHolder(t *testing.T
 	if last == 0 || last >= started {
 		t.Fatalf("the orphan was still writing (%d) when the new CLI started (%d)", last, started)
 	}
+}
+
+func TestCancelWithAnExpiredContextDoesNotCascade(t *testing.T) {
+	e := testutil.NewEnv(t)
+	parent, turns := tree(t, e)
+	c, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := e.Engine.CancelTurn(c, engine.CancelRequest{SessionID: parent.Session.ID}); err == nil {
+		t.Fatal("an expired context was not reported")
+	}
+	for sid, tr := range turns {
+		if sid != parent.Session.ID && !platform.GroupAlive(tr.CLIPgid) {
+			t.Fatalf("descendant %s was cancelled after the context expired", sid)
+		}
+	}
+	e.Engine.CancelTurn(ctx(), engine.CancelRequest{SessionID: parent.Session.ID})
 }

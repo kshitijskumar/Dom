@@ -45,9 +45,12 @@ func (e *Engine) CancelTurn(ctx context.Context, r CancelRequest) (CancelResult,
 	} else {
 		res.Turns = append(res.Turns, target)
 	}
+	// An expired context is reported before any cascading work starts.
+	if err := ctx.Err(); err != nil {
+		return res, err
+	}
 	if r.NoCascade {
-		// Same contract as the cascading path: a cancelled context is reported.
-		return res, ctx.Err()
+		return res, nil
 	}
 	if sess, err := e.loadSession(r.SessionID); err != nil || target.TurnNumber != sess.TurnCount {
 		return res, err
