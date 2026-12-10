@@ -88,6 +88,15 @@ type Alias struct {
 // Registry maps provider names to adapters.
 type Registry map[string]Adapter
 
+// Lookup returns the adapter registered under name, or an unknown_provider error.
+func (r Registry) Lookup(name string) (Adapter, error) {
+	a, ok := r[name]
+	if !ok {
+		return nil, errs.New(errs.CodeUnknownProvider, fmt.Sprintf("unknown provider %q", name))
+	}
+	return a, nil
+}
+
 // Names returns the registered provider names.
 func (r Registry) Names() []string {
 	out := make([]string, 0, len(r))
@@ -105,9 +114,9 @@ func Resolve(reg Registry, cfg config.Config, providerName, model string) (Adapt
 		return nil, Alias{}, errs.New(errs.CodeInvalidRequest, "model is required")
 	}
 	if providerName != "" {
-		a, ok := reg[providerName]
-		if !ok {
-			return nil, Alias{}, errs.New(errs.CodeUnknownProvider, fmt.Sprintf("unknown provider %q", providerName))
+		a, err := reg.Lookup(providerName)
+		if err != nil {
+			return nil, Alias{}, err
 		}
 		return a, Alias{Provider: providerName, Model: model}, nil
 	}

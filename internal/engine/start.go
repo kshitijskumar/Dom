@@ -195,9 +195,9 @@ func (e *Engine) ContinueSession(ctx context.Context, req ContinueRequest) (stor
 	if err := policy.CheckTier(tier, caller, e.cfg.AllowFullAccess); err != nil {
 		return store.Turn{}, err
 	}
-	adapter, ok := e.opts.Registry[sess.Provider]
-	if !ok {
-		return store.Turn{}, errs.New(errs.CodeUnknownProvider, "unknown provider "+strconv.Quote(sess.Provider))
+	adapter, err := e.opts.Registry.Lookup(sess.Provider)
+	if err != nil {
+		return store.Turn{}, err
 	}
 	requested := firstEffort(req.Effort, prev.RequestedEffort, e.cfg.DefaultEffort)
 	_, effective, binary, err := e.prepareProvider(adapter, sess.Provider, sess.Model, requested)
