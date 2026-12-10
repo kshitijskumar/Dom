@@ -129,7 +129,7 @@ func (r *run) execute() error {
 	// *os.File writers are connected directly, so Wait does not block on
 	// a grandchild that keeps the pipe open.
 	cli.Stdout, cli.Stderr = outW, errW
-	rawLog, err := os.OpenFile(r.st.RawLogPath(t.SessionID, t.TurnNumber), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	rawLog, err := r.st.OpenRawLog(t.SessionID, t.TurnNumber)
 	if err != nil {
 		return err
 	}
@@ -305,7 +305,7 @@ func (r *run) finish(status store.TurnStatus, reason errs.FailureReason, detail 
 		r.mu.Unlock()
 	}
 	if res.FinalMessage != "" {
-		if err := store.WriteFileAtomic(r.st.OutputPath(t.SessionID, t.TurnNumber), []byte(res.FinalMessage), 0o600); err != nil {
+		if err := r.st.WriteOutput(t.SessionID, t.TurnNumber, res.FinalMessage); err != nil {
 			return err
 		}
 	}

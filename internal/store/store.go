@@ -388,6 +388,16 @@ func (s *Store) WritePrompt(sid string, n int, prompt string) error {
 	return WriteFileAtomic(s.PromptPath(sid, n), []byte(prompt), filePerm)
 }
 
+// OpenRawLog opens the turn's raw.log for appending.
+func (s *Store) OpenRawLog(sid string, n int) (*os.File, error) {
+	return os.OpenFile(s.RawLogPath(sid, n), os.O_CREATE|os.O_WRONLY|os.O_APPEND, filePerm)
+}
+
+// WriteOutput atomically writes the turn's clean output.txt.
+func (s *Store) WriteOutput(sid string, n int, text string) error {
+	return WriteFileAtomic(s.OutputPath(sid, n), []byte(text), filePerm)
+}
+
 // SaveProgress atomically writes progress.json.
 func (s *Store) SaveProgress(sid string, n int, p Progress) error {
 	return writeJSON(s.progressPath(sid, n), p)
