@@ -66,8 +66,6 @@ func (e *Engine) StartSession(ctx context.Context, req StartRequest) (StartResul
 	if err != nil {
 		return StartResult{}, errs.New(errs.CodeInvalidCallerEnv, err.Error())
 	}
-	e.lazyPrune()
-
 	if req.Prompt == "" {
 		return StartResult{}, errNoPrompt()
 	}
@@ -101,6 +99,9 @@ func (e *Engine) StartSession(ctx context.Context, req StartRequest) (StartResul
 	if err != nil {
 		return StartResult{}, err
 	}
+
+	// After validation, so rejected requests do not pay for it.
+	e.lazyPrune()
 
 	sid, err := store.NewSessionID()
 	if err != nil {

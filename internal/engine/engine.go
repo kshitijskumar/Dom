@@ -86,8 +86,12 @@ const lazyPruneEvery = time.Hour
 
 // lazyPrune prunes at most once per lazyPruneEvery; the first call always
 // prunes. It runs detached from any caller's context and ignores errors.
+//
+// A call that finds a prune already running skips instead of waiting.
 func (e *Engine) lazyPrune() {
-	e.pruneMu.Lock()
+	if !e.pruneMu.TryLock() {
+		return
+	}
 	defer e.pruneMu.Unlock()
 	now := e.opts.Now()
 	if !e.lastPrune.IsZero() && now.Sub(e.lastPrune) < lazyPruneEvery {

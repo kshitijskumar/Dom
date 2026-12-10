@@ -249,3 +249,61 @@ func TestPruneLeavesUnreadableSessionAlone(t *testing.T) {
 		t.Fatalf("removed %v err %v", removed, err)
 	}
 }
+
+func agedEngine(e *testutil.Env) *engine.Engine {
+	return e.NewEngine(testutil.Options{Now: func() time.Time { return time.Now().Add(40 * 24 * time.Hour) }})
+}
+
+func TestInvalidStartDoesNotPrune(t *testing.T) {
+	e := testutil.NewEnv(t)
+	a := start(t, e, nil, "", sc{})
+	wait(t, e.Engine, a.Session.ID, a.Turn.TurnID)
+	future := agedEngine(e)
+	for name, mut := range map[string]func(*engine.StartRequest){
+		"empty prompt":  func(r *engine.StartRequest) { r.Prompt = "" },
+		"bad cwd":       func(r *engine.StartRequest) { r.Cwd = "/no/such/dir" },
+		"unknown alias": func(r *engine.StartRequest) { r.Model = "nope" },
+	} {
+		if _, err := tryStart(future, e, "", sc{}, mut); err == nil {
+			t.Fatalf("%s: expected an error", name)
+		}
+		if !sessionDirExists(e, a.Session.ID) {
+			t.Fatalf("%s: a rejected start pruned", name)
+		}
+	}
+	// The rejected starts did not spend the hourly prune.
+	if _, err := tryStart(future, e, e.Dir("ok"), sc{}); err != nil {
+		t.Fatal(err)
+	}
+	if sessionDirExists(e, a.Session.ID) {
+		t.Fatal("a valid start did not prune")
+	}
+}
+
+func TestStartDoesNotWaitForARunningPrune(t *testing.T) {
+	e := testutil.NewEnv(t)
+	a := start(t, e, nil, "", sc{})
+	wait(t, e.Engine, a.Session.ID, a.Turn.TurnID)
+	future := agedEngine(e)
+	release := future.HoldPrune()
+	done := make(chan error, 1)
+	go func() { _, err := tryStart(future, e, e.Dir("busy"), sc{}); done <- err }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("StartSession waited for the running prune")
+	}
+	if !sessionDirExists(e, a.Session.ID) {
+		t.Fatal("a start that skipped the prune still pruned")
+	}
+	release()
+	if _, err := tryStart(future, e, e.Dir("later"), sc{}); err != nil {
+		t.Fatal(err)
+	}
+	if sessionDirExists(e, a.Session.ID) {
+		t.Fatal("the skipped prune was not retried by the next start")
+	}
+}
