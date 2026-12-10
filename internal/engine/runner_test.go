@@ -438,3 +438,19 @@ func TestCancelDoesNotSignalAReusedRunnerPid(t *testing.T) {
 	}
 	waitGone(t, cur.CLIPgid)
 }
+
+func TestCancelUsesTheFiveSecondGrace(t *testing.T) {
+	e := testutil.NewEnv(t, func(o *testutil.Options) { o.Grace = -1 })
+	ready := tempFile(t)
+	r := start(t, e, nil, "", sc{Ready: ready, SleepMs: 60000, IgnoreTerm: true})
+	waitFile(t, ready)
+	begin := time.Now()
+	res, err := e.Engine.CancelTurn(ctx(), engine.CancelRequest{SessionID: r.Session.ID, NoCascade: true})
+	if err != nil || res.Turns[0].Status != store.StatusCancelled {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if took := time.Since(begin); took < 4800*time.Millisecond || took > 8*time.Second {
+		t.Fatalf("a TERM-ignoring CLI should be killed after about 5s, cancel took %v", took)
+	}
+	waitGone(t, res.Turns[0].CLIPgid)
+}
