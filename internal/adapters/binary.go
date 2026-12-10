@@ -63,7 +63,11 @@ func findBinary(name, override string, extraDirs []string) (string, error) {
 		if err := isExecutable(override); err != nil {
 			return "", fmt.Errorf("configured %s binary %q is invalid: %w (check [providers.%s] binary in config)", name, override, err, name)
 		}
-		return override, nil
+		abs, err := filepath.Abs(override)
+		if err != nil {
+			return "", fmt.Errorf("resolve configured %s binary %q: %w", name, override, err)
+		}
+		return abs, nil
 	}
 	if p, err := exec.LookPath(name); err == nil {
 		return p, nil

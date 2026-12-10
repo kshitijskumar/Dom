@@ -104,6 +104,23 @@ func TestFindBinaryPrecedenceAndErrors(t *testing.T) {
 		t.Fatalf("got %q, want %q", got, overrideBin)
 	}
 
+	// 1b. Relative override is resolved to an absolute path.
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	relOverride, err := filepath.Rel(cwd, overrideBin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotRel, err := findBinary("testcli-unique-dom", relOverride, []string{fallbackDir})
+	if err != nil {
+		t.Fatalf("relative override lookup failed: %v", err)
+	}
+	if !filepath.IsAbs(gotRel) || gotRel != overrideBin {
+		t.Fatalf("relative override resolved to %q, want absolute %q", gotRel, overrideBin)
+	}
+
 	// 2. Invalid/non-executable override fails immediately without falling back to PATH.
 	nonExec := filepath.Join(dir, "not-exec")
 	if err := os.WriteFile(nonExec, []byte("hello"), 0o644); err != nil {
