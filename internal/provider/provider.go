@@ -119,7 +119,7 @@ func Resolve(reg Registry, cfg config.Config, providerName, model string) (Adapt
 	}
 	if ac, ok := cfg.Aliases[model]; ok {
 		if a, ok := reg[ac.Provider]; ok {
-			return a, Alias{Provider: ac.Provider, Model: ac.Model, Effort: ac.Effort}, nil
+			return a, Alias(ac), nil
 		}
 		return nil, Alias{}, &ResolveError{"unknown_provider", fmt.Sprintf("alias %q names unknown provider %q", model, ac.Provider)}
 	}
