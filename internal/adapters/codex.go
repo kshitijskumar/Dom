@@ -82,6 +82,9 @@ func (c *Codex) CheckReady(ctx context.Context, binary string) error {
 		return err
 	}
 	stdout, stderr, code, err := runProbe(ctx, bin, "login", "status")
+	if code == -1 && err != nil {
+		return fmt.Errorf("codex auth status probe failed: %w", err)
+	}
 	if err != nil || code != 0 {
 		detail := strings.TrimSpace(string(stderr))
 		if detail == "" {

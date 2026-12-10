@@ -196,6 +196,13 @@ func TestClaudeCheckReady(t *testing.T) {
 		t.Fatalf("CheckReady error got %v", err)
 	}
 
+	// Cancelled context after capability cache hit reports probe failure, not auth failure.
+	ctxCancel, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := c.CheckReady(ctxCancel, bin); !errors.Is(err, context.Canceled) {
+		t.Fatalf("CheckReady cancelled got %v, want context.Canceled", err)
+	}
+
 	// Missing read-only flags fails CheckReady.
 	binBad := copyMockAs(t, "claude")
 	t.Setenv("MOCKCLI_AUTH_MODE", "ok")
