@@ -56,6 +56,10 @@ type OutputParser interface {
 	Feed(line []byte)
 	Progress() string
 	Result() Result
+	// CheckResume is called when a resume turn exited 0: nil if the output
+	// shows prevID's conversation was continued (the same id, or a new id the
+	// CLI documents for a resume); otherwise why it looks like a fresh session.
+	CheckResume(prevID string) error
 }
 
 // Result is what a parser extracted from a finished turn.

@@ -87,8 +87,9 @@ func (a *Adapter) ClassifyFailure(exitCode int, stderrTail []byte, r provider.Re
 }
 
 type parser struct {
-	progress string
-	res      provider.Result
+	progress    string
+	res         provider.Result
+	resumedFrom string
 }
 
 type line struct {
@@ -96,6 +97,8 @@ type line struct {
 	ID    string          `json:"id"`
 	Text  string          `json:"text"`
 	Stats *provider.Stats `json:"stats"`
+
+	ResumedFrom string `json:"resumed_from"`
 }
 
 func (p *parser) Feed(b []byte) {
@@ -108,6 +111,8 @@ func (p *parser) Feed(b []byte) {
 		p.res.ProviderSessionID = l.ID
 	case "progress":
 		p.progress = l.Text
+	case "resume":
+		p.resumedFrom = l.ResumedFrom
 	case "final":
 		p.res.FinalMessage = l.Text
 		p.res.Stats = l.Stats
@@ -117,25 +122,35 @@ func (p *parser) Feed(b []byte) {
 func (p *parser) Progress() string        { return p.progress }
 func (p *parser) Result() provider.Result { return p.res }
 
+// CheckResume accepts the same session id, or a different one only when the
+// output carries a resumed_from marker naming the previous id.
+func (p *parser) CheckResume(prevID string) error {
+	if p.res.ProviderSessionID == "" || p.res.ProviderSessionID == prevID || p.resumedFrom == prevID {
+		return nil
+	}
+	return fmt.Errorf("resume reported session %q instead of %q without a resumed_from marker", p.res.ProviderSessionID, prevID)
+}
+
 // Script is the fake CLI's behaviour, sent as the prompt.
 type Script struct {
-	Out         []string        `json:"out,omitempty"`      // raw stdout lines
-	Progress    string          `json:"progress,omitempty"` // progress line text
-	SleepMs     int             `json:"sleep_ms,omitempty"` // run time before the final message
-	IgnoreTerm  bool            `json:"ignore_term,omitempty"`
-	Exit        int             `json:"exit,omitempty"`
-	Final       string          `json:"final,omitempty"`
-	FinalSize   int             `json:"final_size,omitempty"` // deterministic final of this many bytes
-	Stderr      string          `json:"stderr,omitempty"`
-	ReportID    string          `json:"report_id,omitempty"`    // provider session id reported when resumed
-	BreakResume bool            `json:"break_resume,omitempty"` // fail with resume_broken when resumed
-	Record      string          `json:"record,omitempty"`       // append an invocation record here
-	Heartbeat   string          `json:"heartbeat,omitempty"`    // append a line here every 20ms
-	Ready       string          `json:"ready,omitempty"`        // created once the CLI is running
-	Grandchild  bool            `json:"grandchild,omitempty"`   // spawn a SIGTERM-ignoring child in the group
-	Linger      bool            `json:"linger,omitempty"`       // spawn a child holding stdout, then exit
-	Delegate    *Delegate       `json:"delegate,omitempty"`
-	Stats       *provider.Stats `json:"stats,omitempty"`
+	Out          []string        `json:"out,omitempty"`      // raw stdout lines
+	Progress     string          `json:"progress,omitempty"` // progress line text
+	SleepMs      int             `json:"sleep_ms,omitempty"` // run time before the final message
+	IgnoreTerm   bool            `json:"ignore_term,omitempty"`
+	Exit         int             `json:"exit,omitempty"`
+	Final        string          `json:"final,omitempty"`
+	FinalSize    int             `json:"final_size,omitempty"` // deterministic final of this many bytes
+	Stderr       string          `json:"stderr,omitempty"`
+	ReportID     string          `json:"report_id,omitempty"`     // provider session id reported when resumed
+	ResumeMarker bool            `json:"resume_marker,omitempty"` // on resume, end with a resumed_from line
+	BreakResume  bool            `json:"break_resume,omitempty"`  // fail with resume_broken when resumed
+	Record       string          `json:"record,omitempty"`        // append an invocation record here
+	Heartbeat    string          `json:"heartbeat,omitempty"`     // append a line here every 20ms
+	Ready        string          `json:"ready,omitempty"`         // created once the CLI is running
+	Grandchild   bool            `json:"grandchild,omitempty"`    // spawn a SIGTERM-ignoring child in the group
+	Linger       bool            `json:"linger,omitempty"`        // spawn a child holding stdout, then exit
+	Delegate     *Delegate       `json:"delegate,omitempty"`
+	Stats        *provider.Stats `json:"stats,omitempty"`
 }
 
 // Delegate makes the fake CLI call the engine as a nested caller.

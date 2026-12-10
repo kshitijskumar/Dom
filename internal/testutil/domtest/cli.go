@@ -73,6 +73,7 @@ func fakeCLI(args []string) int {
 	if mode == "start" {
 		psid = fmt.Sprintf("psid-%d-%d", os.Getpid(), time.Now().UnixNano())
 	}
+	prevID := psid
 	if mode == "resume" && sc.ReportID != "" {
 		psid = sc.ReportID
 	}
@@ -117,6 +118,10 @@ func fakeCLI(args []string) int {
 		return sc.Exit
 	}
 	emit(map[string]any{"type": "final", "text": final, "stats": sc.Stats})
+	if mode == "resume" && sc.ResumeMarker {
+		// The last line before exiting 0: the runner must see it after draining.
+		emit(map[string]any{"type": "resume", "resumed_from": prevID})
+	}
 	return 0
 }
 
