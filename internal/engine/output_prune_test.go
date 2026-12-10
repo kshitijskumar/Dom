@@ -1,0 +1,134 @@
+package engine_test
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kshitijskumar/dom/internal/engine"
+	"github.com/kshitijskumar/dom/internal/store"
+	"github.com/kshitijskumar/dom/internal/testutil"
+)
+
+func TestOutputPaginationAndInlineCap(t *testing.T) {
+	e := testutil.NewEnv(t)
+	const size = 200 << 10
+	r := start(t, e, nil, "", sc{FinalSize: size})
+	w := wait(t, e.Engine, r.Session.ID, r.Turn.TurnID)
+	if int(w.Output.TotalBytes) != size || len(w.Output.Content) != 32768 || !w.Output.Truncated || w.Output.NextOffset != 32768 {
+		t.Fatalf("inline: total=%d len=%d truncated=%v next=%d", w.Output.TotalBytes, len(w.Output.Content), w.Output.Truncated, w.Output.NextOffset)
+	}
+	var got strings.Builder
+	var off int64
+	for {
+		sl, err := e.Engine.ReadOutput(ctx(), engine.ReadRequest{SessionID: r.Session.ID, TurnID: r.Turn.TurnID, Offset: off, MaxBytes: 32768})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got.WriteString(sl.Content)
+		if !sl.Truncated {
+			break
+		}
+		off = sl.NextOffset
+	}
+	want, _ := os.ReadFile(w.Turn.OutputPath)
+	if got.String() != string(want) || len(want) != size {
+		t.Fatalf("reassembled %d bytes, file has %d", got.Len(), len(want))
+	}
+	sl, err := e.Engine.ReadOutput(ctx(), engine.ReadRequest{SessionID: r.Session.ID, Offset: size + 10})
+	if err != nil || sl.Content != "" || sl.NextOffset != size {
+		t.Fatalf("past end: %+v %v", sl, err)
+	}
+	if _, err := e.Engine.ReadOutput(ctx(), engine.ReadRequest{SessionID: r.Session.ID, Offset: -1}); code(err) != engine.CodeInvalidRequest {
+		t.Fatalf("negative offset: %v", err)
+	}
+	if _, err := e.Engine.ReadOutput(ctx(), engine.ReadRequest{SessionID: r.Session.ID, TurnID: r.Session.ID + "-5"}); code(err) != engine.CodeNotFound {
+		t.Fatalf("unknown turn: %v", err)
+	}
+}
+
+func TestInlineCapFromConfig(t *testing.T) {
+	e := testutil.NewEnv(t, func(o *testutil.Options) { o.ConfigExtra = "max_inline_output_bytes = 10\n" })
+	r := start(t, e, nil, "", sc{Final: "0123456789abcdef"})
+	w := wait(t, e.Engine, r.Session.ID, r.Turn.TurnID)
+	if w.Output.Content != "0123456789" || !w.Output.Truncated || w.Output.TotalBytes != 16 {
+		t.Fatalf("%+v", w.Output)
+	}
+}
+
+func sessionDirExists(e *testutil.Env, sid string) bool {
+	_, err := os.Stat(filepath.Join(e.Data, "sessions", sid))
+	return err == nil
+}
+
+func TestPrune(t *testing.T) {
+	e := testutil.NewEnv(t)
+	old := start(t, e, nil, "", sc{})
+	wait(t, e.Engine, old.Session.ID, old.Turn.TurnID)
+	running := start(t, e, nil, e.Dir("busy"), sc{Ready: tempFile(t), SleepMs: 4000})
+	recent := start(t, e, nil, e.Dir("recent"), sc{})
+	wait(t, e.Engine, recent.Session.ID, recent.Turn.TurnID)
+
+	// Age: only `old` and `running` are older than retention.
+	future := e.NewEngine(testutil.Options{Now: func() time.Time { return time.Now().Add(40 * 24 * time.Hour) }})
+	// `recent` must look fresh: rewrite its activity to the aged clock.
+	touch(t, e, recent.Session.ID, time.Now().Add(39*24*time.Hour))
+
+	removed, err := future.Prune(ctx())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(removed) != 1 || removed[0] != old.Session.ID {
+		t.Fatalf("removed %v", removed)
+	}
+	if sessionDirExists(e, old.Session.ID) || !sessionDirExists(e, running.Session.ID) || !sessionDirExists(e, recent.Session.ID) {
+		t.Fatal("wrong sessions pruned")
+	}
+	if ls, _ := e.Engine.ListSessions(ctx(), engine.ListFilter{Cwd: e.Cwd}); len(ls) != 0 {
+		t.Fatalf("cwd marker of the pruned session remains: %+v", ls)
+	}
+	if _, err := e.Engine.GetSession(ctx(), old.Session.ID); code(err) != engine.CodeNotFound {
+		t.Fatalf("pruned session: %v", err)
+	}
+	wait(t, e.Engine, running.Session.ID, running.Turn.TurnID)
+}
+
+func TestLazyPruneRunsOnceOnStart(t *testing.T) {
+	e := testutil.NewEnv(t)
+	a := start(t, e, nil, "", sc{})
+	wait(t, e.Engine, a.Session.ID, a.Turn.TurnID)
+	future := e.NewEngine(testutil.Options{Now: func() time.Time { return time.Now().Add(40 * 24 * time.Hour) }})
+	if _, err := tryStart(future, e, e.Dir("x"), sc{}); err != nil {
+		t.Fatal(err)
+	}
+	if sessionDirExists(e, a.Session.ID) {
+		t.Fatal("lazy prune did not remove the aged session")
+	}
+	b := start(t, e, nil, "", sc{})
+	wait(t, e.Engine, b.Session.ID, b.Turn.TurnID)
+	if _, err := tryStart(future, e, e.Dir("y"), sc{}); err != nil {
+		t.Fatal(err)
+	}
+	if !sessionDirExists(e, b.Session.ID) {
+		t.Fatal("lazy prune ran a second time")
+	}
+}
+
+// touch sets a session's last activity directly.
+func touch(t *testing.T, e *testutil.Env, sid string, at time.Time) {
+	t.Helper()
+	st, err := store.Open(e.Data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := st.LoadSession(sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.LastActivityAt = at
+	if err := st.SaveSession(s); err != nil {
+		t.Fatal(err)
+	}
+}

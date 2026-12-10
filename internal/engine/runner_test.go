@@ -1,0 +1,258 @@
+package engine_test
+
+import (
+	"bufio"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/kshitijskumar/dom/internal/engine"
+	"github.com/kshitijskumar/dom/internal/platform"
+	"github.com/kshitijskumar/dom/internal/policy"
+	"github.com/kshitijskumar/dom/internal/store"
+	"github.com/kshitijskumar/dom/internal/testutil"
+	"github.com/kshitijskumar/dom/internal/testutil/fakeprovider"
+)
+
+func TestTimeoutKillsGroupIncludingTermIgnorers(t *testing.T) {
+	e := testutil.NewEnv(t, func(o *testutil.Options) { o.ConfigExtra = "default_timeout_seconds = 1\n" })
+	r := start(t, e, nil, "", sc{SleepMs: 60000, IgnoreTerm: true, Grandchild: true})
+	w := wait(t, e.Engine, r.Session.ID, r.Turn.TurnID)
+	if w.Turn.Status != store.StatusTimedOut {
+		t.Fatalf("%+v", w.Turn)
+	}
+	waitGone(t, w.Turn.CLIPgid)
+}
+
+func TestRealFiveSecondGrace(t *testing.T) {
+	e := testutil.NewEnv(t, func(o *testutil.Options) {
+		o.ConfigExtra = "default_timeout_seconds = 1\n"
+		o.Grace = 5 * time.Second
+	})
+	r := start(t, e, nil, "", sc{SleepMs: 60000, IgnoreTerm: true})
+	w := wait(t, e.Engine, r.Session.ID, r.Turn.TurnID)
+	if w.Turn.Status != store.StatusTimedOut {
+		t.Fatalf("%+v", w.Turn)
+	}
+	took := w.Turn.EndedAt.Sub(w.Turn.StartedAt)
+	if took < 6*time.Second-100*time.Millisecond || took > 8*time.Second {
+		t.Fatalf("1s timeout + 5s grace should end near 6s, took %v", took)
+	}
+	waitGone(t, w.Turn.CLIPgid)
+}
+
+func asyncDelegate(prompt, cwd string) *fakeprovider.Delegate {
+	return &fakeprovider.Delegate{Prompt: prompt, Cwd: cwd, Model: "fake-fast", Async: true}
+}
+
+// tree starts parent -> child -> grandchild, all running.
+func tree(t *testing.T, e *testutil.Env) (parent engine.StartResult, turns map[string]store.Turn) {
+	t.Helper()
+	cwd := e.Dir("tree")
+	ready := []string{tempFile(t), tempFile(t), tempFile(t)}
+	grand := sc{Ready: ready[2], SleepMs: 60000}.JSON()
+	child := sc{Ready: ready[1], SleepMs: 60000, Delegate: asyncDelegate(grand, cwd)}.JSON()
+	parent = start(t, e, nil, cwd, sc{Ready: ready[0], SleepMs: 60000, Delegate: asyncDelegate(child, cwd)})
+	for _, r := range ready {
+		waitFile(t, r)
+	}
+	turns = map[string]store.Turn{}
+	ls, _ := e.Engine.ListSessions(ctx(), engine.ListFilter{})
+	if len(ls) != 3 {
+		t.Fatalf("expected 3 sessions, got %d", len(ls))
+	}
+	for _, s := range ls {
+		sd, _ := e.Engine.GetSession(ctx(), s.Session.ID)
+		turns[s.Session.ID] = sd.Turns[0]
+	}
+	return parent, turns
+}
+
+func TestCancelCascade(t *testing.T) {
+	e := testutil.NewEnv(t)
+	parent, _ := tree(t, e)
+	res, err := e.Engine.CancelTurn(ctx(), engine.CancelRequest{SessionID: parent.Session.ID})
+	if err != nil || len(res.Turns) != 3 {
+		t.Fatalf("%+v %v", res, err)
+	}
+	for _, tr := range res.Turns {
+		if tr.Status != store.StatusCancelled {
+			t.Errorf("turn %s is %s", tr.TurnID, tr.Status)
+		}
+		waitGone(t, tr.CLIPgid)
+	}
+	// Idempotent.
+	res, err = e.Engine.CancelTurn(ctx(), engine.CancelRequest{SessionID: parent.Session.ID, TurnID: parent.Turn.TurnID})
+	if err != nil || res.Turns[0].Status != store.StatusCancelled {
+		t.Fatalf("second cancel: %+v %v", res, err)
+	}
+	if _, err := e.Engine.CancelTurn(ctx(), engine.CancelRequest{SessionID: parent.Session.ID, TurnID: parent.Session.ID + "-9"}); code(err) != engine.CodeNotFound {
+		t.Fatalf("unknown turn: %v", err)
+	}
+}
+
+func TestCancelNoCascade(t *testing.T) {
+	e := testutil.NewEnv(t)
+	parent, turns := tree(t, e)
+	res, err := e.Engine.CancelTurn(ctx(), engine.CancelRequest{SessionID: parent.Session.ID, NoCascade: true})
+	if err != nil || len(res.Turns) != 1 || res.Turns[0].Status != store.StatusCancelled {
+		t.Fatalf("%+v %v", res, err)
+	}
+	for sid, tr := range turns {
+		if sid == parent.Session.ID {
+			continue
+		}
+		if !platform.GroupAlive(tr.CLIPgid) {
+			t.Fatalf("descendant %s was cancelled by a non-cascading cancel", sid)
+		}
+	}
+	// Clean up the rest.
+	e.Engine.CancelTurn(ctx(), engine.CancelRequest{SessionID: parent.Session.ID})
+}
+
+func TestCancelAfterTimedOutParentStillCascades(t *testing.T) {
+	e := testutil.NewEnv(t)
+	parent, _ := tree(t, e)
+	// Stop the parent only (timeouts do not cascade), then cancel it again with cascade.
+	e.Engine.CancelTurn(ctx(), engine.CancelRequest{SessionID: parent.Session.ID, NoCascade: true})
+	res, err := e.Engine.CancelTurn(ctx(), engine.CancelRequest{SessionID: parent.Session.ID})
+	if err != nil || len(res.Turns) != 3 {
+		t.Fatalf("%+v %v", res, err)
+	}
+}
+
+func TestCancelBeforeRunnerStartsCLI(t *testing.T) {
+	e := testutil.NewEnv(t)
+	wrapper := filepath.Join(t.TempDir(), "runner.sh")
+	os.WriteFile(wrapper, []byte("#!/bin/sh\nsleep 1\nexec "+e.Domtest+" \"$@\"\n"), 0o700)
+	slow := e.NewEngine(testutil.Options{RunnerPath: wrapper, Grace: 200 * time.Millisecond})
+	rec := tempFile(t)
+	r, err := tryStart(slow, e, "", sc{Record: rec, SleepMs: 5000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := slow.CancelTurn(ctx(), engine.CancelRequest{SessionID: r.Session.ID})
+	if err != nil || res.Turns[0].Status != store.StatusCancelled {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if _, err := os.Stat(rec); err == nil {
+		t.Fatal("the CLI started despite an earlier cancel")
+	}
+}
+
+func TestSurvivesParentExit(t *testing.T) {
+	e := testutil.NewEnv(t)
+	cmd := exec.Command(e.Domtest, "start-and-exit", e.Cwd, sc{SleepMs: 800, Final: "survived"}.JSON())
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("start-and-exit: %v", err)
+	}
+	f := strings.Fields(string(out))
+	if len(f) != 2 {
+		t.Fatalf("output %q", out)
+	}
+	w := wait(t, e.Engine, f[0], f[1])
+	if w.Turn.Status != store.StatusCompleted || w.Output.Content != "survived" {
+		t.Fatalf("%+v", w)
+	}
+}
+
+func TestStaleRunnerReconciledToFailed(t *testing.T) {
+	e := testutil.NewEnv(t)
+	r := start(t, e, nil, "", sc{SleepMs: 60000, Heartbeat: tempFile(t)}, perm(policy.WorkspaceWrite))
+	killRunner(t, r.Turn)
+	w, err := e.Engine.WaitTurn(ctx(), engine.WaitRequest{SessionID: r.Session.ID, WaitSeconds: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.Turn.Status != store.StatusFailed || w.Turn.FailureReason != "runner_crashed" {
+		t.Fatalf("%+v", w.Turn)
+	}
+	waitGone(t, w.Turn.CLIPgid)
+	next, err := tryStart(nil, e, "", sc{Final: "ok"}, perm(policy.WorkspaceWrite))
+	if err != nil {
+		t.Fatalf("crashed runner still blocks the cwd: %v", err)
+	}
+	wait(t, e.Engine, next.Session.ID, next.Turn.TurnID)
+}
+
+func TestStaleWriteHolderKilledBeforeNextWriteTurn(t *testing.T) {
+	e := testutil.NewEnv(t)
+	beat, rec := tempFile(t), tempFile(t)
+	r := start(t, e, nil, "", sc{SleepMs: 60000, Heartbeat: beat}, perm(policy.WorkspaceWrite))
+	killRunner(t, r.Turn) // the CLI is orphaned and keeps running
+	// No Get/Wait in between: starting the next write turn must reconcile.
+	next, err := tryStart(nil, e, "", sc{Record: rec, Final: "ok"}, perm(policy.WorkspaceWrite))
+	if err != nil {
+		t.Fatalf("stale holder blocked the next write turn: %v", err)
+	}
+	wait(t, e.Engine, next.Session.ID, next.Turn.TurnID)
+	started := records(t, rec)[0].Start
+	f, err := os.Open(beat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	var last int64
+	sc2 := bufio.NewScanner(f)
+	for sc2.Scan() {
+		var n int64
+		for _, c := range sc2.Text() {
+			n = n*10 + int64(c-'0')
+		}
+		last = n
+	}
+	if last == 0 || last >= started {
+		t.Fatalf("orphan was still writing (%d) when the new CLI started (%d)", last, started)
+	}
+	if platform.GroupAlive(loadTurn(t, r.Turn).CLIPgid) {
+		t.Fatal("orphan CLI group survived")
+	}
+	if w, _ := e.Engine.WaitTurn(ctx(), engine.WaitRequest{SessionID: r.Session.ID, WaitSeconds: 1}); w.Turn.Status != store.StatusFailed || w.Turn.FailureReason != "runner_crashed" {
+		t.Fatalf("%+v", w.Turn)
+	}
+}
+
+func TestCancelAfterRunnerCrashSendsNoSignal(t *testing.T) {
+	e := testutil.NewEnv(t)
+	r := start(t, e, nil, "", sc{SleepMs: 60000})
+	killRunner(t, r.Turn)
+	// Simulate PID reuse: the recorded runner pid now belongs to an unrelated process.
+	helper := exec.Command("sleep", "60")
+	if err := helper.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { helper.Process.Kill(); helper.Wait() }()
+	p := filepath.Join(e.Data, "sessions", r.Session.ID, "turns", "1", "turn.json")
+	b, _ := os.ReadFile(p)
+	cur := loadTurn(t, r.Turn)
+	b = []byte(strings.Replace(string(b), `"runner_pid": `+itoa(cur.RunnerPID), `"runner_pid": `+itoa(helper.Process.Pid), 1))
+	os.WriteFile(p, b, 0o600)
+
+	res, err := e.Engine.CancelTurn(ctx(), engine.CancelRequest{SessionID: r.Session.ID})
+	if err != nil || res.Turns[0].Status != store.StatusCancelled {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if err := syscall.Kill(helper.Process.Pid, 0); err != nil {
+		t.Fatalf("the unrelated process was signalled: %v", err)
+	}
+	waitGone(t, cur.CLIPgid)
+}
+
+func TestLingeringStdoutHolderDoesNotHoldTurnOpen(t *testing.T) {
+	e := testutil.NewEnv(t, func(o *testutil.Options) { o.ConfigExtra = "default_timeout_seconds = 60\n" })
+	r := start(t, e, nil, "", sc{Linger: true, Final: "kept"})
+	begin := time.Now()
+	w := wait(t, e.Engine, r.Session.ID, r.Turn.TurnID)
+	if w.Turn.Status != store.StatusCompleted || w.Output.Content != "kept" {
+		t.Fatalf("%+v", w)
+	}
+	if time.Since(begin) > 10*time.Second {
+		t.Fatalf("turn held open for %v", time.Since(begin))
+	}
+	waitGone(t, w.Turn.CLIPgid)
+}
