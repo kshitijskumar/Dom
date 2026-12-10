@@ -284,7 +284,9 @@ func (r *run) finish(status store.TurnStatus, reason, detail string) error {
 	if err != nil {
 		return err
 	}
-	if sess.ProviderSessionID == "" && res.ProviderSessionID != "" {
+	// A first id is kept from any end state (so a timed-out first turn can
+	// be continued); an existing id is replaced only by a completed turn.
+	if res.ProviderSessionID != "" && (sess.ProviderSessionID == "" || status == store.StatusCompleted) {
 		sess.ProviderSessionID = res.ProviderSessionID
 	}
 	sess.LastActivityAt = now

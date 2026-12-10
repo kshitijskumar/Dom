@@ -126,6 +126,7 @@ type Script struct {
 	Final       string          `json:"final,omitempty"`
 	FinalSize   int             `json:"final_size,omitempty"` // deterministic final of this many bytes
 	Stderr      string          `json:"stderr,omitempty"`
+	ReportID    string          `json:"report_id,omitempty"`    // provider session id reported when resumed
 	BreakResume bool            `json:"break_resume,omitempty"` // fail with resume_broken when resumed
 	Record      string          `json:"record,omitempty"`       // append an invocation record here
 	Heartbeat   string          `json:"heartbeat,omitempty"`    // append a line here every 20ms

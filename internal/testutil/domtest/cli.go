@@ -72,6 +72,9 @@ func fakeCLI(args []string) int {
 	if mode == "start" {
 		psid = fmt.Sprintf("psid-%d-%d", os.Getpid(), time.Now().UnixNano())
 	}
+	if mode == "resume" && sc.ReportID != "" {
+		psid = sc.ReportID
+	}
 	emit(map[string]any{"type": "session", "id": psid})
 	for _, l := range sc.Out {
 		fmt.Println(l)

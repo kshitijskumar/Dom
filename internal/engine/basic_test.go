@@ -310,3 +310,37 @@ func TestOpenRejectsInvalidConfig(t *testing.T) {
 func contextWithTimeout(d time.Duration) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), d)
 }
+
+func TestResumeReportingNewProviderSessionID(t *testing.T) {
+	e := testutil.NewEnv(t)
+	r := start(t, e, nil, "", sc{})
+	wait(t, e.Engine, r.Session.ID, r.Turn.TurnID)
+	providerID := func() string {
+		sd, err := e.Engine.GetSession(ctx(), r.Session.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sd.Session.ProviderSessionID
+	}
+	first := providerID()
+
+	run := func(s sc) store.Turn {
+		turn, err := e.Engine.ContinueSession(ctx(), engine.ContinueRequest{SessionID: r.Session.ID, Prompt: s.JSON()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return wait(t, e.Engine, r.Session.ID, turn.TurnID).Turn
+	}
+	if tr := run(sc{ReportID: "psid-renewed"}); tr.Status != store.StatusCompleted {
+		t.Fatalf("%+v", tr)
+	}
+	if got := providerID(); got != "psid-renewed" || got == first {
+		t.Fatalf("completed turn did not replace the id: %q", got)
+	}
+	if tr := run(sc{ReportID: "psid-from-failure", Exit: 1}); tr.Status != store.StatusFailed {
+		t.Fatalf("%+v", tr)
+	}
+	if got := providerID(); got != "psid-renewed" {
+		t.Fatalf("failed turn replaced the id: %q", got)
+	}
+}
