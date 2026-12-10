@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kshitijskumar/dom/internal/engine"
+	"github.com/kshitijskumar/dom/internal/store"
 	"github.com/kshitijskumar/dom/internal/testutil/fakeprovider"
 )
 
@@ -121,7 +122,7 @@ func NewEnv(t testing.TB, mut ...func(*Options)) *Env {
 		ctx := context.Background()
 		list, _ := e.Engine.ListSessions(ctx, engine.ListFilter{})
 		for _, s := range list {
-			if s.LatestStatus == "running" {
+			if s.LatestStatus == store.StatusRunning {
 				_, _ = e.Engine.CancelTurn(ctx, engine.CancelRequest{SessionID: s.Session.ID, NoCascade: true})
 			}
 		}

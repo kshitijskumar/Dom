@@ -196,7 +196,7 @@ func TestStaleRunnerReconciledToFailed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if w.Turn.Status != store.StatusFailed || w.Turn.FailureReason != "runner_crashed" {
+	if w.Turn.Status != store.StatusFailed || w.Turn.FailureReason != errs.ReasonRunnerCrashed {
 		t.Fatalf("%+v", w.Turn)
 	}
 	waitGone(t, w.Turn.CLIPgid)
@@ -239,7 +239,7 @@ func TestStaleWriteHolderKilledBeforeNextWriteTurn(t *testing.T) {
 	if platform.GroupAlive(loadTurn(t, r.Turn).CLIPgid) {
 		t.Fatal("orphan CLI group survived")
 	}
-	if w, _ := e.Engine.WaitTurn(ctx(), engine.WaitRequest{SessionID: r.Session.ID, WaitSeconds: 1}); w.Turn.Status != store.StatusFailed || w.Turn.FailureReason != "runner_crashed" {
+	if w, _ := e.Engine.WaitTurn(ctx(), engine.WaitRequest{SessionID: r.Session.ID, WaitSeconds: 1}); w.Turn.Status != store.StatusFailed || w.Turn.FailureReason != errs.ReasonRunnerCrashed {
 		t.Fatalf("%+v", w.Turn)
 	}
 }

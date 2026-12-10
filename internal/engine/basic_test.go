@@ -197,7 +197,7 @@ func TestContinueErrors(t *testing.T) {
 	// A turn that failed before the CLI reported a provider session.
 	r := start(t, e, nil, "", sc{Exit: 1})
 	w := wait(t, e.Engine, r.Session.ID, r.Turn.TurnID)
-	if w.Turn.Status != store.StatusFailed || w.Turn.FailureReason != "cli_error" || !strings.Contains(w.Turn.FailureDetail, "exit code 1") {
+	if w.Turn.Status != store.StatusFailed || w.Turn.FailureReason != errs.ReasonCLIError || !strings.Contains(w.Turn.FailureDetail, "exit code 1") {
 		t.Fatalf("%+v", w.Turn)
 	}
 	// The fake reports its session id before failing, so clear it to model a CLI that never did.
@@ -245,7 +245,7 @@ func TestBrokenResumeFailsWithoutFreshStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := wait(t, e.Engine, r.Session.ID, t2.TurnID)
-	if w.Turn.Status != store.StatusFailed || w.Turn.FailureReason != "resume_broken" {
+	if w.Turn.Status != store.StatusFailed || w.Turn.FailureReason != errs.ReasonResumeBroken {
 		t.Fatalf("%+v", w.Turn)
 	}
 	for _, inv := range records(t, rec)[1:] {

@@ -16,6 +16,7 @@ import (
 	"github.com/kshitijskumar/dom/internal/engine"
 	"github.com/kshitijskumar/dom/internal/errs"
 	"github.com/kshitijskumar/dom/internal/policy"
+	"github.com/kshitijskumar/dom/internal/store"
 	"github.com/kshitijskumar/dom/internal/testutil/fakeprovider"
 )
 
@@ -190,7 +191,7 @@ func delegate(d *fakeprovider.Delegate) string {
 			return "ERR:wait:" + err.Error()
 		}
 		if w.Turn.Status.Terminal() {
-			if w.Turn.Status != "completed" {
+			if w.Turn.Status != store.StatusCompleted {
 				return "FAIL:" + string(w.Turn.Status) + ":" + string(w.Turn.FailureReason)
 			}
 			return "OK:" + w.Output.Content

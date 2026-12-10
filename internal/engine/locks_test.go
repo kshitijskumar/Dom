@@ -66,7 +66,7 @@ func TestWriteLockReleasedByFailureTimeoutAndCancel(t *testing.T) {
 		wait(t, e.Engine, r.Session.ID, r.Turn.TurnID)
 	}
 	f := start(t, e, nil, "", sc{Exit: 1}, perm(policy.WorkspaceWrite))
-	if w := wait(t, e.Engine, f.Session.ID, f.Turn.TurnID); w.Turn.Status != store.StatusFailed || w.Turn.FailureReason != "cli_error" {
+	if w := wait(t, e.Engine, f.Session.ID, f.Turn.TurnID); w.Turn.Status != store.StatusFailed || w.Turn.FailureReason != errs.ReasonCLIError {
 		t.Fatalf("%+v", w.Turn)
 	}
 	next("failure")
@@ -107,7 +107,7 @@ func TestSpawnFailureLeavesNothingBehind(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 	sd, _ := e.Engine.GetSession(ctx(), r.Session.ID)
-	if len(sd.Turns) != 2 || sd.Turns[1].Status != store.StatusFailed || sd.Turns[1].FailureReason != "spawn_failed" {
+	if len(sd.Turns) != 2 || sd.Turns[1].Status != store.StatusFailed || sd.Turns[1].FailureReason != errs.ReasonSpawnFailed {
 		t.Fatalf("%+v", sd.Turns)
 	}
 	t3, err := e.Engine.ContinueSession(ctx(), engine.ContinueRequest{SessionID: r.Session.ID, Prompt: sc{Final: "recovered"}.JSON()})
