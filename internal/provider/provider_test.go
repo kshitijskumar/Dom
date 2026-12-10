@@ -67,3 +67,29 @@ func TestEffortClamp(t *testing.T) {
 		t.Fatalf("%v %v", eff, err)
 	}
 }
+
+type twin struct {
+	fakeprovider.Adapter
+	name string
+}
+
+func (t *twin) Name() string { return t.name }
+func (t *twin) DefaultAliases() map[string]provider.Alias {
+	return map[string]provider.Alias{"shared": {Model: "m-" + t.name}}
+}
+
+func TestAmbiguousDefaultAlias(t *testing.T) {
+	r := provider.Registry{"one": &twin{name: "one"}, "two": &twin{name: "two"}}
+	if _, _, err := provider.Resolve(r, config.Default(), "", "shared"); code(err) != errs.CodeAmbiguousModel {
+		t.Fatalf("got %v", err)
+	}
+	// A config alias of that name wins, and an explicit provider needs no alias.
+	cfg := config.Default()
+	cfg.Aliases["shared"] = config.AliasConfig{Provider: "two", Model: "chosen"}
+	if _, al, err := provider.Resolve(r, cfg, "", "shared"); err != nil || al.Provider != "two" || al.Model != "chosen" {
+		t.Fatalf("%+v %v", al, err)
+	}
+	if _, al, err := provider.Resolve(r, config.Default(), "one", "shared"); err != nil || al.Model != "shared" {
+		t.Fatalf("%+v %v", al, err)
+	}
+}

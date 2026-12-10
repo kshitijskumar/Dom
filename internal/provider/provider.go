@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/kshitijskumar/dom/internal/config"
 	"github.com/kshitijskumar/dom/internal/errs"
@@ -116,14 +117,28 @@ func Resolve(reg Registry, cfg config.Config, providerName, model string) (Adapt
 		}
 		return nil, Alias{}, errs.New(errs.CodeUnknownProvider, fmt.Sprintf("alias %q names unknown provider %q", model, ac.Provider))
 	}
+	var (
+		found   Adapter
+		alias   Alias
+		matches []string
+	)
 	for _, name := range sortedNames(reg) {
 		a := reg[name]
 		if al, ok := a.DefaultAliases()[model]; ok {
 			if al.Provider == "" {
 				al.Provider = name
 			}
-			return a, al, nil
+			found, alias = a, al
+			matches = append(matches, name)
 		}
+	}
+	switch len(matches) {
+	case 1:
+		return found, alias, nil
+	case 0:
+	default:
+		return nil, Alias{}, errs.New(errs.CodeAmbiguousModel, fmt.Sprintf(
+			"alias %q is defined by several providers (%s); pass provider or define it in the config", model, strings.Join(matches, ", ")))
 	}
 	return nil, Alias{}, errs.New(errs.CodeUnknownModel, fmt.Sprintf("unknown alias %q; pass provider with a raw model id", model))
 }
