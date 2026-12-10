@@ -254,11 +254,8 @@ func TestCancelAfterRunnerCrashSendsNoSignal(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { helper.Process.Kill(); helper.Wait() }()
-	p := filepath.Join(e.Data, "sessions", r.Session.ID, "turns", "1", "turn.json")
-	b, _ := os.ReadFile(p)
 	cur := loadTurn(t, r.Turn)
-	b = []byte(strings.Replace(string(b), `"runner_pid": `+itoa(cur.RunnerPID), `"runner_pid": `+itoa(helper.Process.Pid), 1))
-	os.WriteFile(p, b, 0o600)
+	rewriteTurn(t, e, cur, func(x *store.Turn) { x.RunnerPID = helper.Process.Pid })
 
 	res, err := e.Engine.CancelTurn(ctx(), engine.CancelRequest{SessionID: r.Session.ID})
 	if err != nil || res.Turns[0].Status != store.StatusCancelled {

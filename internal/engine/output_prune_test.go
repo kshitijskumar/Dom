@@ -74,7 +74,7 @@ func TestPrune(t *testing.T) {
 	wait(t, e.Engine, recent.Session.ID, recent.Turn.TurnID)
 
 	// Age: only `old` and `running` are older than retention.
-	future := e.NewEngine(testutil.Options{Now: func() time.Time { return time.Now().Add(40 * 24 * time.Hour) }})
+	future := agedEngine(e)
 	// `recent` must look fresh: rewrite its activity to the aged clock.
 	touch(t, e, recent.Session.ID, time.Now().Add(39*24*time.Hour))
 
@@ -152,7 +152,7 @@ func TestLazyPruneIgnoresCallerContext(t *testing.T) {
 	e := testutil.NewEnv(t)
 	a := start(t, e, nil, "", sc{})
 	wait(t, e.Engine, a.Session.ID, a.Turn.TurnID)
-	future := e.NewEngine(testutil.Options{Now: func() time.Time { return time.Now().Add(40 * 24 * time.Hour) }})
+	future := agedEngine(e)
 	cctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	r, err := future.StartSession(cctx, engine.StartRequest{Prompt: sc{}.JSON(), Cwd: e.Dir("z"), Model: "fake-fast"})
