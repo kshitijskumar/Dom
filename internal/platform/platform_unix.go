@@ -48,21 +48,24 @@ func NewProcessGroup(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 }
 
+// sendSignal sends sig to pid (a negative pid addresses a process group). A
+// target that no longer exists is not an error.
+func sendSignal(pid int, sig syscall.Signal) error {
+	if err := syscall.Kill(pid, sig); err != nil && !errors.Is(err, syscall.ESRCH) {
+		return err
+	}
+	return nil
+}
+
 // SignalGroup sends SIGTERM (or SIGKILL when kill is set) to a process group.
-// A group that no longer exists is not an error.
 func SignalGroup(pgid int, kill bool) error {
 	if pgid <= 0 {
 		return nil
 	}
-	sig := syscall.SIGTERM
 	if kill {
-		sig = syscall.SIGKILL
+		return sendSignal(-pgid, syscall.SIGKILL)
 	}
-	err := syscall.Kill(-pgid, sig)
-	if err != nil && !errors.Is(err, syscall.ESRCH) {
-		return err
-	}
-	return nil
+	return sendSignal(-pgid, syscall.SIGTERM)
 }
 
 // GroupAlive reports whether any process remains in the group.
@@ -79,11 +82,7 @@ func SignalCancel(pid int) error {
 	if pid <= 0 {
 		return nil
 	}
-	err := syscall.Kill(pid, syscall.SIGTERM)
-	if err != nil && !errors.Is(err, syscall.ESRCH) {
-		return err
-	}
-	return nil
+	return sendSignal(pid, syscall.SIGTERM)
 }
 
 // NotifyCancel delivers cancellation signals to c and ignores hangups.
