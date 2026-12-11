@@ -116,9 +116,9 @@ func (a *Agy) BuildCommand(r provider.CommandRequest) (provider.Command, error) 
 	}
 
 	if r.AllowDelegation {
-		perms.Allow = append(perms.Allow, "mcp(dom)")
+		perms.Allow = append(perms.Allow, "mcp(dom/*)")
 	} else {
-		perms.Deny = append(perms.Deny, "mcp(dom)")
+		perms.Deny = append(perms.Deny, "mcp(dom/*)")
 	}
 	settingsJSON, err := json.Marshal(agySettings{Permissions: perms})
 	if err != nil {
