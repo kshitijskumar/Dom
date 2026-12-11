@@ -51,9 +51,11 @@ func TestCodexAliasesAndResolve(t *testing.T) {
 		{"gpt-6-sol", policy.EffortMax, policy.EffortMax},
 		{"gpt-5.6-terra", policy.EffortMax, policy.EffortMax},
 		{"gpt-6-astra", policy.EffortMax, policy.EffortMax},
+		{"codex-auto-review", policy.EffortMax, policy.EffortMax},
 		{"gpt-5.5", policy.EffortHigh, policy.EffortHigh},
 		{"gpt-5.5", policy.EffortMax, effortXHigh},
 		{"gpt-5.5-codex", policy.EffortMax, effortXHigh},
+		{"custom-unverified-codex", policy.EffortMax, effortXHigh},
 	}
 	for _, tc := range cases {
 		m, eff, err := c.Resolve(tc.model, tc.in)

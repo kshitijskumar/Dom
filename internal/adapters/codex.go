@@ -38,8 +38,15 @@ func (c *Codex) DefaultAliases() map[string]provider.Alias {
 }
 
 func (c *Codex) Resolve(model string, e policy.Effort) (string, policy.Effort, error) {
-	if e == policy.EffortMax && strings.HasPrefix(model, "gpt-5.5") {
-		e = effortXHigh
+	if e == policy.EffortMax {
+		switch model {
+		case "gpt-6.1-sol", "gpt-6-sol", "gpt-6-luna",
+			"gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna",
+			"gpt-6-astra", "codex-auto-review":
+			// Verified catalog models supporting max.
+		default:
+			e = effortXHigh
+		}
 	}
 	return model, e, nil
 }
