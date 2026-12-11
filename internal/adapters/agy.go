@@ -58,7 +58,8 @@ func (a *Agy) FindBinary(override string) (string, error) {
 func (a *Agy) checkReadOnlyCap(ctx context.Context, binary string) error {
 	missing, err := a.capCache.check(ctx, binary, func(ctx context.Context, bin string) ([]string, error) {
 		return probeMissingFlags(ctx, "agy --help", bin, []string{"--help"},
-			"--print", "--output-format", "--settings")
+			"--print", "--output-format", "--model", "--effort", "--conversation",
+			"--mode", "--sandbox", "--settings")
 	})
 	if err != nil {
 		return err

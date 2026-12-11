@@ -126,20 +126,24 @@ func TestCodexBuildCommand(t *testing.T) {
 }
 
 func TestCodexReadOnlyFailClosed(t *testing.T) {
-	bin := copyMockAs(t, "codex")
-	t.Setenv("MOCKCLI_HELP_OMIT", "--sandbox")
-	c := NewCodex()
-	_, err := c.BuildCommand(provider.CommandRequest{
-		Binary:      bin,
-		Model:       "gpt-6.2-sol",
-		Effort:      policy.EffortMedium,
-		Permissions: policy.ReadOnly,
-	})
-	if !errors.Is(err, provider.ErrTierUnsupported) {
-		t.Fatalf("got %v, want ErrTierUnsupported", err)
-	}
-	if !strings.Contains(err.Error(), "--sandbox") {
-		t.Errorf("error %q missing flag name", err)
+	for _, omit := range []string{"--sandbox", "--skip-git-repo-check", "--model"} {
+		t.Run("omit_"+omit, func(t *testing.T) {
+			bin := copyMockAs(t, "codex")
+			t.Setenv("MOCKCLI_HELP_OMIT", omit)
+			c := NewCodex()
+			_, err := c.BuildCommand(provider.CommandRequest{
+				Binary:      bin,
+				Model:       "gpt-6.2-sol",
+				Effort:      policy.EffortMedium,
+				Permissions: policy.ReadOnly,
+			})
+			if !errors.Is(err, provider.ErrTierUnsupported) {
+				t.Fatalf("got %v, want ErrTierUnsupported", err)
+			}
+			if !strings.Contains(err.Error(), omit) {
+				t.Errorf("error %q missing flag name %q", err, omit)
+			}
+		})
 	}
 }
 

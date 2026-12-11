@@ -52,11 +52,18 @@ func (c *Codex) checkReadOnlyCap(ctx context.Context, binary string) error {
 		if err != nil {
 			return nil, err
 		}
-		execMissing, err := probeMissingFlags(ctx, "codex exec --help", bin, []string{"exec", "--help"}, "--sandbox", "--json")
+		execMissing, err := probeMissingFlags(ctx, "codex exec --help", bin, []string{"exec", "--help"},
+			"--sandbox", "--json", "--skip-git-repo-check", "--model")
 		if err != nil {
 			return nil, err
 		}
-		return append(topMissing, execMissing...), nil
+		resumeMissing, err := probeMissingFlags(ctx, "codex exec resume --help", bin, []string{"exec", "resume", "--help"},
+			"--json", "--skip-git-repo-check", "--model")
+		if err != nil {
+			return nil, err
+		}
+		out := append(topMissing, execMissing...)
+		return append(out, resumeMissing...), nil
 	})
 	if err != nil {
 		return err

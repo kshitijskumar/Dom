@@ -55,10 +55,13 @@ func main() {
 
 	// Handle --help probes.
 	if len(args) == 1 && args[0] == "--help" {
-		os.Exit(handleHelp(provider, false))
+		os.Exit(handleHelp(provider, ""))
 	}
 	if provider == "codex" && len(args) == 2 && args[0] == "exec" && args[1] == "--help" {
-		os.Exit(handleHelp(provider, true))
+		os.Exit(handleHelp(provider, "exec"))
+	}
+	if provider == "codex" && len(args) == 3 && args[0] == "exec" && args[1] == "resume" && args[2] == "--help" {
+		os.Exit(handleHelp(provider, "exec-resume"))
 	}
 
 	// Handle auth status probes.
@@ -111,7 +114,7 @@ func main() {
 	}
 }
 
-func handleHelp(provider string, codexExec bool) int {
+func handleHelp(provider, subcommand string) int {
 	if f := os.Getenv("MOCKCLI_HELP_COUNT_FILE"); f != "" {
 		fh, err := os.OpenFile(f, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 		if err == nil {
@@ -136,9 +139,12 @@ func handleHelp(provider string, codexExec bool) int {
 	case "agy":
 		flags = []string{"--print", "--output-format", "--settings", "--mode", "--sandbox", "--dangerously-skip-permissions", "--conversation", "--model", "--effort"}
 	case "codex":
-		if codexExec {
-			flags = []string{"--sandbox", "--json", "--skip-git-repo-check"}
-		} else {
+		switch subcommand {
+		case "exec":
+			flags = []string{"--sandbox", "--json", "--skip-git-repo-check", "--model"}
+		case "exec-resume":
+			flags = []string{"--json", "--skip-git-repo-check", "--model"}
+		default:
 			flags = []string{"--ask-for-approval"}
 		}
 	}
