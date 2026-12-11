@@ -412,6 +412,9 @@ func TestAgyParserAndClassify(t *testing.T) {
 	if got := a.ClassifyFailure(0, nil, provider.Result{ErrorDetail: "RESOURCE_EXHAUSTED"}); got != errs.ReasonRateLimited {
 		t.Errorf("rate limited: got %q", got)
 	}
+	if got := a.ClassifyFailure(1, nil, provider.Result{ErrorDetail: "Your AI credits balance is too low to continue."}); got != errs.ReasonRateLimited {
+		t.Errorf("agy credits limit: got %q", got)
+	}
 	if got := a.ClassifyFailure(1, []byte("other error"), provider.Result{}); got != errs.ReasonCLIError {
 		t.Errorf("cli error: got %q", got)
 	}

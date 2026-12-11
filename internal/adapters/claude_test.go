@@ -291,6 +291,9 @@ func TestClaudeParserAndClassify(t *testing.T) {
 	if got := c.ClassifyFailure(0, nil, provider.Result{ErrorDetail: "429 Too Many Requests"}); got != errs.ReasonRateLimited {
 		t.Errorf("rate limited: got %q", got)
 	}
+	if got := c.ClassifyFailure(1, nil, provider.Result{ErrorDetail: "You've hit your 5-hour limit · resets 3pm"}); got != errs.ReasonRateLimited {
+		t.Errorf("claude subscription limit: got %q", got)
+	}
 	if got := c.ClassifyFailure(1, []byte("something else"), provider.Result{}); got != errs.ReasonCLIError {
 		t.Errorf("cli error: got %q", got)
 	}

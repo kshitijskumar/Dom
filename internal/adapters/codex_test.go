@@ -271,6 +271,9 @@ func TestCodexParserAndClassify(t *testing.T) {
 	if got := c.ClassifyFailure(1, []byte("429 Too Many Requests"), provider.Result{}); got != errs.ReasonRateLimited {
 		t.Errorf("rate limited: got %q", got)
 	}
+	if got := c.ClassifyFailure(1, nil, provider.Result{ErrorDetail: "You've hit your usage limit. Upgrade to Plus/Pro to continue."}); got != errs.ReasonRateLimited {
+		t.Errorf("codex usage limit: got %q", got)
+	}
 	if got := c.ClassifyFailure(1, []byte("boom"), provider.Result{}); got != errs.ReasonCLIError {
 		t.Errorf("cli error: got %q", got)
 	}

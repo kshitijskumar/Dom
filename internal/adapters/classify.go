@@ -32,6 +32,10 @@ var (
 		"too many requests",
 		"quota exceeded",
 		"resource_exhausted",
+		"usage limit",
+		"hit your limit",
+		"you've hit your",
+		"credits balance is too low",
 	}
 )
 
