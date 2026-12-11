@@ -350,6 +350,9 @@ func TestAgyParserAndClassify(t *testing.T) {
 	if got := a.ClassifyFailure(1, []byte(`conversation "abc" not found`), provider.Result{}); got != errs.ReasonResumeBroken {
 		t.Errorf("broken resume: got %q", got)
 	}
+	if got := a.ClassifyFailure(1, []byte("conversation abc created\nmodel \"x\" not found"), provider.Result{}); got != errs.ReasonCLIError {
+		t.Errorf("cross-line conversation+not found should be cli_error, got %q", got)
+	}
 	if got := a.ClassifyFailure(1, []byte("Not signed in, run agy login"), provider.Result{}); got != errs.ReasonAuthFailed {
 		t.Errorf("auth failed: got %q", got)
 	}

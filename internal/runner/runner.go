@@ -269,17 +269,23 @@ loop:
 		resumeErr = r.parser.CheckResume(prevID)
 	}
 	r.mu.Unlock()
+	classify := func() errs.FailureReason {
+		reason := adapter.ClassifyFailure(code, tail, res)
+		if reason == errs.ReasonResumeBroken && prevID == "" {
+			return errs.ReasonCLIError
+		}
+		return reason
+	}
 	if code == 0 {
 		if res.ErrorDetail != "" {
-			reason := adapter.ClassifyFailure(code, tail, res)
-			return r.finish(store.StatusFailed, reason, string(lastN([]byte(res.ErrorDetail), failureDetailMax)))
+			return r.finish(store.StatusFailed, classify(), string(lastN([]byte(res.ErrorDetail), failureDetailMax)))
 		}
 		if resumeErr != nil {
 			return r.finish(store.StatusFailed, errs.ReasonResumeBroken, resumeErr.Error())
 		}
 		return r.finish(store.StatusCompleted, "", "")
 	}
-	reason := adapter.ClassifyFailure(code, tail, res)
+	reason := classify()
 	detailBytes := tail
 	if res.ErrorDetail != "" {
 		detailBytes = []byte(res.ErrorDetail)

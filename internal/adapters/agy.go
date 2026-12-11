@@ -145,10 +145,12 @@ func (a *Agy) NewParser() provider.OutputParser { return &agyParser{} }
 
 func (a *Agy) ClassifyFailure(exitCode int, stderrTail []byte, r provider.Result) errs.FailureReason {
 	combined := combineFailureText(stderrTail, r)
-	if (strings.Contains(combined, "conversation") && strings.Contains(combined, "not found")) ||
-		strings.Contains(combined, "invalid conversation") ||
-		strings.Contains(combined, "conversation expired") {
-		return errs.ReasonResumeBroken
+	for _, line := range strings.Split(combined, "\n") {
+		if (strings.Contains(line, "conversation") && strings.Contains(line, "not found")) ||
+			strings.Contains(line, "invalid conversation") ||
+			strings.Contains(line, "conversation expired") {
+			return errs.ReasonResumeBroken
+		}
 	}
 	return classifyCommon(combined)
 }

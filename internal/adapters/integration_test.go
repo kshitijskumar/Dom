@@ -318,6 +318,10 @@ func TestIntegrationFailureClassificationAndErrorDetail(t *testing.T) {
 	t.Run("codex_exit0_structured_error", func(t *testing.T) {
 		runCase(t, "codex", mockScenario{Mode: "exit0_error", ErrorText: "rate limit reached"}, errs.ReasonRateLimited, "rate limit reached")
 	})
+	t.Run("start_turn_suppresses_resume_broken_on_nonzero_and_exit0", func(t *testing.T) {
+		runCase(t, "agy", mockScenario{Mode: "broken_resume"}, errs.ReasonCLIError, "")
+		runCase(t, "claude", mockScenario{Mode: "exit0_error", ErrorText: "No conversation found with session ID: x"}, errs.ReasonCLIError, "")
+	})
 	t.Run("claude_prefers_error_detail_over_stderr_noise", func(t *testing.T) {
 		runCase(t, "opus", mockScenario{
 			Mode:        "stderr_and_error_detail",
