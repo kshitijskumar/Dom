@@ -275,6 +275,17 @@ func TestAgyReadOnlyFailClosed(t *testing.T) {
 	if !strings.Contains(err.Error(), "--settings") || !strings.Contains(err.Error(), "agy update") {
 		t.Errorf("error %q missing actionable detail", err)
 	}
+	// WorkspaceWrite also fails closed when required flags are missing.
+	_, err = a.BuildCommand(provider.CommandRequest{
+		Binary:      bin,
+		Model:       "gemini-4-neon",
+		Effort:      policy.EffortMedium,
+		Permissions: policy.WorkspaceWrite,
+		PromptPath:  promptFile,
+	})
+	if !errors.Is(err, provider.ErrTierUnsupported) {
+		t.Fatalf("WorkspaceWrite got %v, want ErrTierUnsupported", err)
+	}
 }
 
 func TestAgyCheckReady(t *testing.T) {

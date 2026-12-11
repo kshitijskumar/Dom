@@ -152,6 +152,16 @@ func TestCodexReadOnlyFailClosed(t *testing.T) {
 			if !strings.Contains(err.Error(), omit) {
 				t.Errorf("error %q missing flag name %q", err, omit)
 			}
+			// WorkspaceWrite also fails closed when required flags are missing.
+			_, err = c.BuildCommand(provider.CommandRequest{
+				Binary:      bin,
+				Model:       "gpt-6.1-sol",
+				Effort:      policy.EffortMedium,
+				Permissions: policy.WorkspaceWrite,
+			})
+			if !errors.Is(err, provider.ErrTierUnsupported) {
+				t.Fatalf("WorkspaceWrite got %v, want ErrTierUnsupported", err)
+			}
 		})
 	}
 }

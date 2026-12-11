@@ -169,6 +169,16 @@ func TestClaudeReadOnlyFailClosed(t *testing.T) {
 			if !strings.Contains(err.Error(), omit) || !strings.Contains(err.Error(), "claude update") {
 				t.Errorf("error %q missing actionable detail", err)
 			}
+			// WorkspaceWrite also fails closed when required flags are missing.
+			_, err = c.BuildCommand(provider.CommandRequest{
+				Binary:      bin,
+				Model:       "opus",
+				Effort:      policy.EffortMedium,
+				Permissions: policy.WorkspaceWrite,
+			})
+			if !errors.Is(err, provider.ErrTierUnsupported) {
+				t.Fatalf("WorkspaceWrite got %v, want ErrTierUnsupported", err)
+			}
 		})
 	}
 }

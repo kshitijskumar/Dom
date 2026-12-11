@@ -96,6 +96,9 @@ func (c *Claude) BuildCommand(r provider.CommandRequest) (provider.Command, erro
 			args = append(args, "--strict-mcp-config")
 		}
 	case policy.WorkspaceWrite:
+		if err := c.checkRequiredFlags(context.Background(), r.Binary); err != nil {
+			return provider.Command{}, err
+		}
 		args = append(args, "--permission-mode", "acceptEdits", "--permission-prompts", "none",
 			"--settings", `{"sandbox":{"enabled":true,"autoAllowBashIfSandboxed":true,"allowUnsandboxedCommands":false}}`)
 		allowed = []string{"Read", "Glob", "Grep", "WebSearch", "WebFetch", "Edit", "Write", "Bash"}

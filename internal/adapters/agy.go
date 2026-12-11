@@ -120,6 +120,9 @@ func (a *Agy) BuildCommand(r provider.CommandRequest) (provider.Command, error) 
 		perms.Allow = []string{"read_file(*)", "read_url(*)"}
 		perms.Deny = []string{"write_file(*)", "command(*)", "execute_url(*)", "download_url(*)"}
 	case policy.WorkspaceWrite:
+		if err := a.checkRequiredFlags(context.Background(), r.Binary); err != nil {
+			return provider.Command{}, err
+		}
 		perms.Allow = []string{"read_file(*)", "read_url(*)", "command(*)"}
 		args = append(args, "--mode", "accept-edits", "--sandbox")
 	case policy.FullAccess:

@@ -90,6 +90,9 @@ func (c *Codex) BuildCommand(r provider.CommandRequest) (provider.Command, error
 		}
 		sandboxMode = "read-only"
 	case policy.WorkspaceWrite:
+		if err := c.checkRequiredFlags(context.Background(), r.Binary); err != nil {
+			return provider.Command{}, err
+		}
 		sandboxMode = "workspace-write"
 	case policy.FullAccess:
 		sandboxMode = "danger-full-access"
