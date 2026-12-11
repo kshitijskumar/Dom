@@ -68,6 +68,9 @@ func runProbe(ctx context.Context, binary string, args ...string) (stdout, stder
 	if err == nil {
 		return outBuf.Bytes(), errBuf.Bytes(), 0, nil
 	}
+	if ctx.Err() != nil {
+		return outBuf.Bytes(), errBuf.Bytes(), -1, fmt.Errorf("%w: %w", ctx.Err(), err)
+	}
 	var ee *exec.ExitError
 	if errors.As(err, &ee) {
 		return outBuf.Bytes(), errBuf.Bytes(), ee.ExitCode(), err

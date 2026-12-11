@@ -2,6 +2,7 @@ package adapters
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -294,9 +295,9 @@ func TestRunProbeCapsLongParentDeadline(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	start := time.Now()
-	_, _, _, err := runProbe(ctx, bin, "--help")
-	if err == nil {
-		t.Fatal("expected probe timeout under long parent deadline")
+	_, _, code, err := runProbe(ctx, bin, "--help")
+	if !errors.Is(err, context.DeadlineExceeded) || code != -1 {
+		t.Fatalf("got (code=%d, err=%v), want (-1, context.DeadlineExceeded)", code, err)
 	}
 	if elapsed := time.Since(start); elapsed > 400*time.Millisecond {
 		t.Fatalf("probe took %v, expected cap near %v", elapsed, defaultProbeTimeout)
