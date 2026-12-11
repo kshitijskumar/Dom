@@ -23,20 +23,22 @@ func (c *Codex) Name() string { return "codex" }
 
 func (c *Codex) DefaultAliases() map[string]provider.Alias {
 	return map[string]provider.Alias{
-		"codex":         {Provider: "codex", Model: "gpt-6.2-sol"},
-		"sol":           {Provider: "codex", Model: "gpt-6.2-sol"},
-		"gpt-6.2-sol":   {Provider: "codex", Model: "gpt-6.2-sol"},
-		"sol-6.1":       {Provider: "codex", Model: "gpt-6.1-sol"},
+		"codex":         {Provider: "codex", Model: "gpt-6.1-sol"},
+		"sol":           {Provider: "codex", Model: "gpt-6.1-sol"},
 		"gpt-6.1-sol":   {Provider: "codex", Model: "gpt-6.1-sol"},
-		"terra":         {Provider: "codex", Model: "gpt-6.1-terra"},
-		"gpt-6.1-terra": {Provider: "codex", Model: "gpt-6.1-terra"},
-		"luna":          {Provider: "codex", Model: "gpt-6.1-luna"},
-		"gpt-6.1-luna":  {Provider: "codex", Model: "gpt-6.1-luna"},
+		"sol-6":         {Provider: "codex", Model: "gpt-6-sol"},
+		"gpt-6-sol":     {Provider: "codex", Model: "gpt-6-sol"},
+		"luna":          {Provider: "codex", Model: "gpt-6-luna"},
+		"gpt-6-luna":    {Provider: "codex", Model: "gpt-6-luna"},
+		"terra":         {Provider: "codex", Model: "gpt-5.6-terra"},
+		"gpt-5.6-terra": {Provider: "codex", Model: "gpt-5.6-terra"},
+		"astra":         {Provider: "codex", Model: "gpt-6-astra"},
+		"gpt-6-astra":   {Provider: "codex", Model: "gpt-6-astra"},
 	}
 }
 
 func (c *Codex) Resolve(model string, e policy.Effort) (string, policy.Effort, error) {
-	if e == policy.EffortMax {
+	if e == policy.EffortMax && strings.HasPrefix(model, "gpt-5.5") {
 		e = effortXHigh
 	}
 	return model, e, nil

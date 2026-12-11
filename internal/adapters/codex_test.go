@@ -19,15 +19,17 @@ func TestCodexAliasesAndResolve(t *testing.T) {
 	}
 	aliases := c.DefaultAliases()
 	want := map[string]string{
-		"codex":         "gpt-6.2-sol",
-		"sol":           "gpt-6.2-sol",
-		"gpt-6.2-sol":   "gpt-6.2-sol",
-		"sol-6.1":       "gpt-6.1-sol",
+		"codex":         "gpt-6.1-sol",
+		"sol":           "gpt-6.1-sol",
 		"gpt-6.1-sol":   "gpt-6.1-sol",
-		"terra":         "gpt-6.1-terra",
-		"gpt-6.1-terra": "gpt-6.1-terra",
-		"luna":          "gpt-6.1-luna",
-		"gpt-6.1-luna":  "gpt-6.1-luna",
+		"sol-6":         "gpt-6-sol",
+		"gpt-6-sol":     "gpt-6-sol",
+		"luna":          "gpt-6-luna",
+		"gpt-6-luna":    "gpt-6-luna",
+		"terra":         "gpt-5.6-terra",
+		"gpt-5.6-terra": "gpt-5.6-terra",
+		"astra":         "gpt-6-astra",
+		"gpt-6-astra":   "gpt-6-astra",
 	}
 	for k, wantModel := range want {
 		al, ok := aliases[k]
@@ -36,20 +38,27 @@ func TestCodexAliasesAndResolve(t *testing.T) {
 		}
 	}
 
-	// Effort clamping: low/medium/high pass through, max clamps to xhigh.
+	// Effort clamping: gpt-6.x / gpt-5.6-* pass max through; gpt-5.5* clamps max to xhigh.
 	cases := []struct {
-		in   policy.Effort
-		want policy.Effort
+		model string
+		in    policy.Effort
+		want  policy.Effort
 	}{
-		{policy.EffortLow, policy.EffortLow},
-		{policy.EffortMedium, policy.EffortMedium},
-		{policy.EffortHigh, policy.EffortHigh},
-		{policy.EffortMax, effortXHigh},
+		{"gpt-6.1-sol", policy.EffortLow, policy.EffortLow},
+		{"gpt-6.1-sol", policy.EffortMedium, policy.EffortMedium},
+		{"gpt-6.1-sol", policy.EffortHigh, policy.EffortHigh},
+		{"gpt-6.1-sol", policy.EffortMax, policy.EffortMax},
+		{"gpt-6-sol", policy.EffortMax, policy.EffortMax},
+		{"gpt-5.6-terra", policy.EffortMax, policy.EffortMax},
+		{"gpt-6-astra", policy.EffortMax, policy.EffortMax},
+		{"gpt-5.5", policy.EffortHigh, policy.EffortHigh},
+		{"gpt-5.5", policy.EffortMax, effortXHigh},
+		{"gpt-5.5-codex", policy.EffortMax, effortXHigh},
 	}
 	for _, tc := range cases {
-		m, eff, err := c.Resolve("gpt-6.2-sol", tc.in)
-		if err != nil || m != "gpt-6.2-sol" || eff != tc.want {
-			t.Errorf("Resolve(%q) = (%q, %q, %v), want %q", tc.in, m, eff, err, tc.want)
+		m, eff, err := c.Resolve(tc.model, tc.in)
+		if err != nil || m != tc.model || eff != tc.want {
+			t.Errorf("Resolve(%q, %q) = (%q, %q, %v), want %q", tc.model, tc.in, m, eff, err, tc.want)
 		}
 	}
 }
