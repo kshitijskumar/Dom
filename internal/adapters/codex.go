@@ -69,7 +69,7 @@ func (c *Codex) FindBinary(override string) (string, error) {
 	return findBinary("codex", override)
 }
 
-func (c *Codex) checkRequiredFlags(ctx context.Context, binary string, tier policy.Tier) error {
+func (c *Codex) checkRequiredFlags(ctx context.Context, binary string, tier policy.Tier, allTiers bool) error {
 	topHelp, err := c.capCache.helpText(ctx, "codex --help", binary, "--help")
 	if err != nil {
 		return err
@@ -84,7 +84,7 @@ func (c *Codex) checkRequiredFlags(ctx context.Context, binary string, tier poli
 	}
 	execRequired := []string{"--sandbox", "--json", "--skip-git-repo-check", "--model", "--config"}
 	resumeRequired := []string{"--json", "--skip-git-repo-check", "--model", "--config"}
-	if tier == policy.ReadOnly || tier == probeAllTiers {
+	if allTiers || tier == policy.ReadOnly {
 		execRequired = append(execRequired, "--ignore-rules")
 		resumeRequired = append(resumeRequired, "--ignore-rules")
 	}
@@ -99,14 +99,14 @@ func (c *Codex) checkRequiredFlags(ctx context.Context, binary string, tier poli
 
 func (c *Codex) CheckReady(ctx context.Context, binary string) error {
 	_, err := checkReadyAuth(ctx, "codex", binary, "codex login", c.FindBinary, func(ctx context.Context, bin string) error {
-		return c.checkRequiredFlags(ctx, bin, probeAllTiers)
+		return c.checkRequiredFlags(ctx, bin, policy.TierUnset, true)
 	}, "login", "status")
 	return err
 }
 
 func (c *Codex) BuildCommand(r provider.CommandRequest) (provider.Command, error) {
 	if r.Permissions == policy.ReadOnly || r.Permissions == policy.WorkspaceWrite {
-		if err := c.checkRequiredFlags(context.Background(), r.Binary, r.Permissions); err != nil {
+		if err := c.checkRequiredFlags(context.Background(), r.Binary, r.Permissions, false); err != nil {
 			return provider.Command{}, err
 		}
 	}

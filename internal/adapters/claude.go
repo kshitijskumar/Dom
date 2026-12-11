@@ -49,22 +49,51 @@ func (c *Claude) FindBinary(override string) (string, error) {
 
 const claudeDomMCPPattern = "mcp__dom__*"
 
-func (c *Claude) checkRequiredFlags(ctx context.Context, binary string, tier policy.Tier) error {
+type claudeTierSpec struct {
+	extraRequiredFlags []string
+	args               []string
+	allowedTools       []string
+	strictMCPOnNoDeleg bool
+}
+
+var claudeBaseRequiredFlags = []string{
+	"--print", "--output-format", "--verbose", "--model", "--effort", "--resume",
+	"--disable-slash-commands", "--permission-mode", "--permission-prompts",
+	"--allowedTools", "--disallowedTools",
+}
+
+var claudeTiers = map[policy.Tier]claudeTierSpec{
+	policy.ReadOnly: {
+		extraRequiredFlags: []string{"--tools", "--strict-mcp-config"},
+		args:               []string{"--permission-mode", "plan", "--permission-prompts", "none", "--tools", "Read,Glob,Grep,WebSearch,WebFetch"},
+		allowedTools:       []string{"WebSearch", "WebFetch"},
+		strictMCPOnNoDeleg: true,
+	},
+	policy.WorkspaceWrite: {
+		extraRequiredFlags: []string{"--settings"},
+		args: []string{
+			"--permission-mode", "acceptEdits", "--permission-prompts", "none",
+			"--settings", `{"sandbox":{"enabled":true,"autoAllowBashIfSandboxed":true,"allowUnsandboxedCommands":false}}`,
+		},
+		allowedTools: []string{"Read", "Glob", "Grep", "WebSearch", "WebFetch", "Bash"},
+	},
+	policy.FullAccess: {
+		args: []string{"--dangerously-skip-permissions"},
+	},
+}
+
+func (c *Claude) checkRequiredFlags(ctx context.Context, binary string, tier policy.Tier, allTiers bool) error {
 	helpText, err := c.capCache.helpText(ctx, "claude --help", binary, "--help")
 	if err != nil {
 		return err
 	}
-	required := []string{
-		"--print", "--output-format", "--model", "--effort", "--resume",
-		"--disable-slash-commands", "--permission-mode", "--permission-prompts",
-	}
-	switch tier {
-	case policy.ReadOnly:
-		required = append(required, "--tools", "--strict-mcp-config")
-	case policy.WorkspaceWrite:
-		required = append(required, "--settings")
-	default:
-		required = append(required, "--tools", "--strict-mcp-config", "--settings")
+	required := append([]string(nil), claudeBaseRequiredFlags...)
+	if allTiers {
+		for _, t := range []policy.Tier{policy.ReadOnly, policy.WorkspaceWrite} {
+			required = append(required, claudeTiers[t].extraRequiredFlags...)
+		}
+	} else {
+		required = append(required, claudeTiers[tier].extraRequiredFlags...)
 	}
 	if missing := missingFlags(helpText, required...); len(missing) > 0 {
 		return errUnsupportedFlags("claude", binary, missing, "upgrade Claude Code (`claude update`)")
@@ -74,7 +103,7 @@ func (c *Claude) checkRequiredFlags(ctx context.Context, binary string, tier pol
 
 func (c *Claude) CheckReady(ctx context.Context, binary string) error {
 	stdout, err := checkReadyAuth(ctx, "claude", binary, "claude auth login", c.FindBinary, func(ctx context.Context, bin string) error {
-		return c.checkRequiredFlags(ctx, bin, probeAllTiers)
+		return c.checkRequiredFlags(ctx, bin, policy.TierUnset, true)
 	}, "auth", "status")
 	if err != nil {
 		return err
@@ -92,6 +121,16 @@ func (c *Claude) CheckReady(ctx context.Context, binary string) error {
 }
 
 func (c *Claude) BuildCommand(r provider.CommandRequest) (provider.Command, error) {
+	spec, ok := claudeTiers[r.Permissions]
+	if !ok {
+		return provider.Command{}, fmt.Errorf("unsupported permission tier %q: %w", r.Permissions, provider.ErrTierUnsupported)
+	}
+	if len(spec.extraRequiredFlags) > 0 {
+		if err := c.checkRequiredFlags(context.Background(), r.Binary, r.Permissions, false); err != nil {
+			return provider.Command{}, err
+		}
+	}
+
 	args := []string{
 		r.Binary,
 		"-p",
@@ -104,28 +143,11 @@ func (c *Claude) BuildCommand(r provider.CommandRequest) (provider.Command, erro
 	if r.ProviderSessionID != "" {
 		args = append(args, "--resume", r.ProviderSessionID)
 	}
-	if r.Permissions == policy.ReadOnly || r.Permissions == policy.WorkspaceWrite {
-		if err := c.checkRequiredFlags(context.Background(), r.Binary, r.Permissions); err != nil {
-			return provider.Command{}, err
-		}
+	args = append(args, spec.args...)
+	if spec.strictMCPOnNoDeleg && !r.AllowDelegation {
+		args = append(args, "--strict-mcp-config")
 	}
-	var allowed []string
-	switch r.Permissions {
-	case policy.ReadOnly:
-		args = append(args, "--permission-mode", "plan", "--permission-prompts", "none", "--tools", "Read,Glob,Grep,WebSearch,WebFetch")
-		allowed = []string{"WebSearch", "WebFetch"}
-		if !r.AllowDelegation {
-			args = append(args, "--strict-mcp-config")
-		}
-	case policy.WorkspaceWrite:
-		args = append(args, "--permission-mode", "acceptEdits", "--permission-prompts", "none",
-			"--settings", `{"sandbox":{"enabled":true,"autoAllowBashIfSandboxed":true,"allowUnsandboxedCommands":false}}`)
-		allowed = []string{"Read", "Glob", "Grep", "WebSearch", "WebFetch", "Bash"}
-	case policy.FullAccess:
-		args = append(args, "--dangerously-skip-permissions")
-	default:
-		return provider.Command{}, fmt.Errorf("unsupported permission tier %q: %w", r.Permissions, provider.ErrTierUnsupported)
-	}
+	allowed := append([]string(nil), spec.allowedTools...)
 	if r.AllowDelegation && r.Permissions != policy.FullAccess {
 		allowed = append(allowed, claudeDomMCPPattern)
 	}

@@ -69,13 +69,13 @@ func (a *Agy) FindBinary(override string) (string, error) {
 	return findBinary("agy", override)
 }
 
-func (a *Agy) checkRequiredFlags(ctx context.Context, binary string, tier policy.Tier) error {
+func (a *Agy) checkRequiredFlags(ctx context.Context, binary string, tier policy.Tier, allTiers bool) error {
 	helpText, err := a.capCache.helpText(ctx, "agy --help", binary, "--help")
 	if err != nil {
 		return err
 	}
 	required := []string{"--print", "--output-format", "--model", "--effort", "--conversation", "--disable-slash-commands", "--settings"}
-	if tier != policy.ReadOnly {
+	if allTiers || tier != policy.ReadOnly {
 		required = append(required, "--mode", "--sandbox")
 	}
 	if missing := missingFlags(helpText, required...); len(missing) > 0 {
@@ -86,7 +86,7 @@ func (a *Agy) checkRequiredFlags(ctx context.Context, binary string, tier policy
 
 func (a *Agy) CheckReady(ctx context.Context, binary string) error {
 	_, err := checkReadyAuth(ctx, "agy", binary, "agy login", a.FindBinary, func(ctx context.Context, bin string) error {
-		return a.checkRequiredFlags(ctx, bin, probeAllTiers)
+		return a.checkRequiredFlags(ctx, bin, policy.TierUnset, true)
 	}, "login", "--status")
 	return err
 }
@@ -129,7 +129,7 @@ func (a *Agy) BuildCommand(r provider.CommandRequest) (provider.Command, error) 
 	}
 
 	if r.Permissions == policy.ReadOnly || r.Permissions == policy.WorkspaceWrite {
-		if err := a.checkRequiredFlags(context.Background(), r.Binary, r.Permissions); err != nil {
+		if err := a.checkRequiredFlags(context.Background(), r.Binary, r.Permissions, false); err != nil {
 			return provider.Command{}, err
 		}
 	}
