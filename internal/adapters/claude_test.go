@@ -77,7 +77,7 @@ func TestClaudeBuildCommand(t *testing.T) {
 	if !strings.Contains(joined, "--resume uuid-123") || strings.Contains(joined, "--continue") {
 		t.Fatalf("resume args wrong: %v", cmd.Args)
 	}
-	if !strings.Contains(joined, "--disallowedTools mcp__dom__*") || strings.Contains(joined, "--allowedTools") {
+	if !strings.Contains(joined, "--strict-mcp-config --disallowedTools mcp__dom__*") || strings.Contains(joined, "--allowedTools") {
 		t.Fatalf("delegation disabled args wrong: %v", cmd.Args)
 	}
 
@@ -151,7 +151,7 @@ func TestClaudeBuildCommand(t *testing.T) {
 }
 
 func TestClaudeReadOnlyFailClosed(t *testing.T) {
-	for _, omit := range []string{"--tools", "--permission-prompts"} {
+	for _, omit := range []string{"--tools", "--permission-prompts", "--strict-mcp-config"} {
 		t.Run("omit_"+omit, func(t *testing.T) {
 			bin := copyMockAs(t, "claude")
 			t.Setenv("MOCKCLI_HELP_OMIT", omit)

@@ -41,7 +41,7 @@ func (c *Claude) FindBinary(override string) (string, error) {
 func (c *Claude) checkReadOnlyCap(ctx context.Context, binary string) error {
 	missing, err := c.capCache.check(ctx, binary, func(ctx context.Context, bin string) ([]string, error) {
 		return probeMissingFlags(ctx, "claude --help", bin, []string{"--help"},
-			"--print", "--output-format", "--permission-mode", "--permission-prompts", "--tools")
+			"--print", "--output-format", "--permission-mode", "--permission-prompts", "--tools", "--strict-mcp-config")
 	})
 	if err != nil {
 		return err
@@ -91,7 +91,7 @@ func (c *Claude) BuildCommand(r provider.CommandRequest) (provider.Command, erro
 		if r.AllowDelegation {
 			args = append(args, "--allowedTools", "mcp__dom__*")
 		} else {
-			args = append(args, "--disallowedTools", "mcp__dom__*")
+			args = append(args, "--strict-mcp-config", "--disallowedTools", "mcp__dom__*")
 		}
 	case policy.WorkspaceWrite:
 		args = append(args, "--permission-mode", "acceptEdits", "--permission-prompts", "none")
