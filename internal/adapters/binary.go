@@ -93,6 +93,7 @@ func runProbe(ctx context.Context, binary string, args ...string) (stdout, stder
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, args...)
 	cmd.Stdin = nil
+	cmd.WaitDelay = time.Second
 	var outBuf, errBuf bytes.Buffer
 	cmd.Stdout = &outBuf
 	cmd.Stderr = &errBuf

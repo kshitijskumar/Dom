@@ -316,6 +316,23 @@ func TestRunProbeCapsLongParentDeadline(t *testing.T) {
 	}
 }
 
+func TestRunProbeWaitDelayDoesNotHangOnGrandchildPipe(t *testing.T) {
+	script := filepath.Join(t.TempDir(), "grandchild.sh")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nsleep 30 &\nexec sleep 30\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	_, _, _, err := runProbe(ctx, script)
+	if err == nil {
+		t.Fatal("expected timeout error from grandchild probe")
+	}
+	if elapsed := time.Since(start); elapsed > 3*time.Second {
+		t.Fatalf("runProbe hung for %v despite WaitDelay", elapsed)
+	}
+}
+
 func TestMissingFlagsTokenBoundaries(t *testing.T) {
 	help := "Usage:\n  --print-timeout <sec>\n  --output-format=json\n  -p, --settings <json>\n"
 	missing := missingFlags(help, "--print", "--output-format", "--settings")
