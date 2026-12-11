@@ -166,7 +166,6 @@ var (
 		"too many requests",
 		"quota exceeded",
 		"resource_exhausted",
-		"overloaded_error",
 	}
 )
 

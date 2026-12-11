@@ -305,6 +305,7 @@ func TestClassifyCommonAvoidsBare429FalsePositives(t *testing.T) {
 		"crash at main.go:429",
 		"worker pid 14290 exited unexpectedly",
 		"request id 8f429a failed",
+		"overloaded_error: anthropic servers overloaded",
 	} {
 		if got := classifyCommon(nonRateLimit); got != "cli_error" {
 			t.Errorf("classifyCommon(%q) = %q, want cli_error", nonRateLimit, got)
