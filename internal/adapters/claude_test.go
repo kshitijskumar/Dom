@@ -24,10 +24,32 @@ func TestClaudeAliasesAndResolve(t *testing.T) {
 			t.Errorf("alias %q = %+v (ok=%v)", name, al, ok)
 		}
 	}
-	for _, eff := range []policy.Effort{policy.EffortLow, policy.EffortMedium, policy.EffortHigh, policy.EffortMax} {
-		m, e, err := c.Resolve("claude-custom-model", eff)
-		if err != nil || m != "claude-custom-model" || e != eff {
-			t.Errorf("Resolve(custom, %q) = (%q, %q, %v)", eff, m, e, err)
+	resolveCases := []struct {
+		model string
+		in    policy.Effort
+		want  policy.Effort
+	}{
+		{"opus", policy.EffortLow, policy.EffortLow},
+		{"opus", policy.EffortMax, policy.EffortMax},
+		{"sonnet", policy.EffortMax, policy.EffortMax},
+		{"claude-opus-5-5", policy.EffortMax, policy.EffortMax},
+		{"claude-sonnet-4-6", policy.EffortMax, policy.EffortMax},
+		{"claude-opus-4-5", policy.EffortHigh, policy.EffortHigh},
+		{"claude-opus-4-5", policy.EffortMax, policy.EffortHigh},
+		{"claude-opus-4-5-20251101", policy.EffortMax, policy.EffortHigh},
+		{"haiku", policy.EffortMax, ""},
+		{"haiku", policy.EffortLow, ""},
+		{"claude-haiku-4-5-20251001", policy.EffortMedium, ""},
+		{"claude-sonnet-4-5-20250929", policy.EffortHigh, ""},
+		{"claude-opus-4-0", policy.EffortHigh, ""},
+		{"claude-opus-4-1", policy.EffortHigh, ""},
+		{"claude-3-7-sonnet-20250219", policy.EffortMedium, ""},
+		{"claude-custom-model", policy.EffortMax, policy.EffortMax},
+	}
+	for _, tc := range resolveCases {
+		m, e, err := c.Resolve(tc.model, tc.in)
+		if err != nil || m != tc.model || e != tc.want {
+			t.Errorf("Resolve(%q, %q) = (%q, %q, %v), want (%q, %q, nil)", tc.model, tc.in, m, e, err, tc.model, tc.want)
 		}
 	}
 }
@@ -59,6 +81,20 @@ func TestClaudeBuildCommand(t *testing.T) {
 	}
 	if !slices.Equal(cmd.Args, wantStart) {
 		t.Fatalf("args:\n got: %v\nwant: %v", cmd.Args, wantStart)
+	}
+
+	// Empty effective effort (e.g. haiku) omits --effort.
+	cmd, err = c.BuildCommand(provider.CommandRequest{
+		Binary:      bin,
+		Model:       "haiku",
+		Effort:      "",
+		Permissions: policy.ReadOnly,
+	})
+	if err != nil {
+		t.Fatalf("BuildCommand haiku empty effort: %v", err)
+	}
+	if slices.Contains(cmd.Args, "--effort") {
+		t.Fatalf("expected --effort omitted when Effort is empty, got: %v", cmd.Args)
 	}
 
 	// ReadOnly resume with delegation disabled.

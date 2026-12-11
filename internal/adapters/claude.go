@@ -33,6 +33,17 @@ func (c *Claude) DefaultAliases() map[string]provider.Alias {
 }
 
 func (c *Claude) Resolve(model string, e policy.Effort) (string, policy.Effort, error) {
+	if model == "haiku" ||
+		strings.HasPrefix(model, "claude-haiku-4-5") ||
+		strings.HasPrefix(model, "claude-sonnet-4-5") ||
+		strings.HasPrefix(model, "claude-opus-4-0") ||
+		strings.HasPrefix(model, "claude-opus-4-1") ||
+		strings.HasPrefix(model, "claude-3-") {
+		return model, "", nil
+	}
+	if e == policy.EffortMax && strings.HasPrefix(model, "claude-opus-4-5") {
+		return model, policy.EffortHigh, nil
+	}
 	return model, e, nil
 }
 
@@ -138,7 +149,9 @@ func (c *Claude) BuildCommand(r provider.CommandRequest) (provider.Command, erro
 		"--verbose",
 		"--disable-slash-commands",
 		"--model", r.Model,
-		"--effort", string(r.Effort),
+	}
+	if r.Effort != "" {
+		args = append(args, "--effort", string(r.Effort))
 	}
 	if r.ProviderSessionID != "" {
 		args = append(args, "--resume", r.ProviderSessionID)
