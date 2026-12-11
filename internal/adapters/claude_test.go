@@ -153,9 +153,9 @@ func TestClaudeBuildCommand(t *testing.T) {
 
 func TestClaudeReadOnlyFailClosed(t *testing.T) {
 	cases := []struct {
-		omit     string
-		wantRO   bool
-		wantWW   bool
+		omit   string
+		wantRO bool
+		wantWW bool
 	}{
 		{omit: "--permission-prompts", wantRO: true, wantWW: true},
 		{omit: "--tools", wantRO: true, wantWW: false},
