@@ -48,7 +48,7 @@ func (c *Codex) FindBinary(override string) (string, error) {
 	return findBinary("codex", override)
 }
 
-func (c *Codex) checkReadOnlyCap(ctx context.Context, binary string) error {
+func (c *Codex) checkRequiredFlags(ctx context.Context, binary string) error {
 	missing, err := c.capCache.check(ctx, binary, func(ctx context.Context, bin string) ([]string, error) {
 		topMissing, err := probeMissingFlags(ctx, "codex --help", bin, []string{"--help"}, "--ask-for-approval")
 		if err != nil {
@@ -71,14 +71,13 @@ func (c *Codex) checkReadOnlyCap(ctx context.Context, binary string) error {
 		return err
 	}
 	if len(missing) > 0 {
-		return fmt.Errorf("codex binary %q lacks required read-only enforcement flags (%s); upgrade Codex CLI or select another provider/permission tier: %w",
-			binary, strings.Join(missing, ", "), provider.ErrTierUnsupported)
+		return errMissingFlags("codex", binary, "upgrade Codex CLI", missing)
 	}
 	return nil
 }
 
 func (c *Codex) CheckReady(ctx context.Context, binary string) error {
-	_, err := checkReadyAuth(ctx, "codex", binary, "codex login", c.checkReadOnlyCap, "login", "status")
+	_, err := checkReadyAuth(ctx, "codex", binary, "codex login", c.checkRequiredFlags, "login", "status")
 	return err
 }
 
@@ -86,7 +85,7 @@ func (c *Codex) BuildCommand(r provider.CommandRequest) (provider.Command, error
 	var sandboxMode string
 	switch r.Permissions {
 	case policy.ReadOnly:
-		if err := c.checkReadOnlyCap(context.Background(), r.Binary); err != nil {
+		if err := c.checkRequiredFlags(context.Background(), r.Binary); err != nil {
 			return provider.Command{}, err
 		}
 		sandboxMode = "read-only"
@@ -115,18 +114,12 @@ func (c *Codex) BuildCommand(r provider.CommandRequest) (provider.Command, error
 func (c *Codex) NewParser() provider.OutputParser { return &codexParser{} }
 
 func (c *Codex) ClassifyFailure(exitCode int, stderrTail []byte, r provider.Result) errs.FailureReason {
-	combined := combineFailureText(stderrTail, r)
-	for _, pat := range []string{
+	return classifyWithResumePatterns(stderrTail, r,
 		"no rollout found",
 		"thread/resume failed",
 		"thread not found",
 		"session not found",
-	} {
-		if strings.Contains(combined, pat) {
-			return errs.ReasonResumeBroken
-		}
-	}
-	return classifyCommon(combined)
+	)
 }
 
 type codexParser struct {

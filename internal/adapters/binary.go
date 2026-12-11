@@ -190,6 +190,21 @@ func combineFailureText(stderrTail []byte, r provider.Result) string {
 	return strings.ToLower(string(stderrTail) + "\n" + r.ErrorDetail)
 }
 
+func classifyWithResumePatterns(stderrTail []byte, r provider.Result, resumePatterns ...string) errs.FailureReason {
+	combined := combineFailureText(stderrTail, r)
+	for _, pat := range resumePatterns {
+		if strings.Contains(combined, pat) {
+			return errs.ReasonResumeBroken
+		}
+	}
+	return classifyCommon(combined)
+}
+
+func errMissingFlags(providerName, binary, upgradeHint string, missing []string) error {
+	return fmt.Errorf("%s binary %q lacks required flags (%s); %s or select another provider/permission tier: %w",
+		providerName, binary, strings.Join(missing, ", "), upgradeHint, provider.ErrTierUnsupported)
+}
+
 func checkSameID(kind, prevID, gotID string) error {
 	if gotID == "" || gotID == prevID {
 		return nil

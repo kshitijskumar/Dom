@@ -24,21 +24,27 @@ func NewAgy() *Agy { return &Agy{} }
 
 func (a *Agy) Name() string { return "agy" }
 
+const (
+	agyModelNeon     = "gemini-4-neon"
+	agyModelCarbon   = "gemini-4-carbon"
+	agyModelHydrogen = "gemini-4-hydrogen"
+)
+
 func (a *Agy) DefaultAliases() map[string]provider.Alias {
 	return map[string]provider.Alias{
-		"neon":              {Provider: "agy", Model: "gemini-4-neon"},
-		"gemini-4-neon":     {Provider: "agy", Model: "gemini-4-neon"},
-		"carbon":            {Provider: "agy", Model: "gemini-4-carbon"},
-		"gemini-4-carbon":   {Provider: "agy", Model: "gemini-4-carbon"},
-		"hydrogen":          {Provider: "agy", Model: "gemini-4-hydrogen"},
-		"gemini-4-hydrogen": {Provider: "agy", Model: "gemini-4-hydrogen"},
+		"neon":           {Provider: "agy", Model: agyModelNeon},
+		agyModelNeon:     {Provider: "agy", Model: agyModelNeon},
+		"carbon":         {Provider: "agy", Model: agyModelCarbon},
+		agyModelCarbon:   {Provider: "agy", Model: agyModelCarbon},
+		"hydrogen":       {Provider: "agy", Model: agyModelHydrogen},
+		agyModelHydrogen: {Provider: "agy", Model: agyModelHydrogen},
 	}
 }
 
 func (a *Agy) Resolve(model string, e policy.Effort) (string, policy.Effort, error) {
 	if e == policy.EffortMax {
 		switch model {
-		case "gemini-4-carbon", "claude-opus-5-5", "claude-sonnet-5-5":
+		case agyModelCarbon, "claude-opus-5-5", "claude-sonnet-5-5":
 			e = policy.EffortHigh
 		default:
 			e = effortXHigh
@@ -51,7 +57,7 @@ func (a *Agy) FindBinary(override string) (string, error) {
 	return findBinary("agy", override)
 }
 
-func (a *Agy) checkReadOnlyCap(ctx context.Context, binary string) error {
+func (a *Agy) checkRequiredFlags(ctx context.Context, binary string) error {
 	missing, err := a.capCache.check(ctx, binary, func(ctx context.Context, bin string) ([]string, error) {
 		return probeMissingFlags(ctx, "agy --help", bin, []string{"--help"},
 			"--print", "--output-format", "--model", "--effort", "--conversation",
@@ -61,14 +67,13 @@ func (a *Agy) checkReadOnlyCap(ctx context.Context, binary string) error {
 		return err
 	}
 	if len(missing) > 0 {
-		return fmt.Errorf("agy binary %q lacks required --settings flag for runtime read-only enforcement (missing: %s); upgrade Antigravity CLI (`agy update`) or select another provider/permission tier: %w",
-			binary, strings.Join(missing, ", "), provider.ErrTierUnsupported)
+		return errMissingFlags("agy", binary, "upgrade Antigravity CLI (`agy update`)", missing)
 	}
 	return nil
 }
 
 func (a *Agy) CheckReady(ctx context.Context, binary string) error {
-	_, err := checkReadyAuth(ctx, "agy", binary, "agy login", a.checkReadOnlyCap, "login", "--status")
+	_, err := checkReadyAuth(ctx, "agy", binary, "agy login", a.checkRequiredFlags, "login", "--status")
 	return err
 }
 
@@ -109,7 +114,7 @@ func (a *Agy) BuildCommand(r provider.CommandRequest) (provider.Command, error) 
 	var perms agyPermissions
 	switch r.Permissions {
 	case policy.ReadOnly:
-		if err := a.checkReadOnlyCap(context.Background(), r.Binary); err != nil {
+		if err := a.checkRequiredFlags(context.Background(), r.Binary); err != nil {
 			return provider.Command{}, err
 		}
 		perms.Allow = []string{"read_file(*)", "read_url(*)"}

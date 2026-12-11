@@ -38,7 +38,9 @@ func (c *Claude) FindBinary(override string) (string, error) {
 	return findBinary("claude", override)
 }
 
-func (c *Claude) checkReadOnlyCap(ctx context.Context, binary string) error {
+const claudeDomMCPPattern = "mcp__dom__*"
+
+func (c *Claude) checkRequiredFlags(ctx context.Context, binary string) error {
 	missing, err := c.capCache.check(ctx, binary, func(ctx context.Context, bin string) ([]string, error) {
 		return probeMissingFlags(ctx, "claude --help", bin, []string{"--help"},
 			"--print", "--output-format", "--model", "--effort", "--resume",
@@ -48,14 +50,13 @@ func (c *Claude) checkReadOnlyCap(ctx context.Context, binary string) error {
 		return err
 	}
 	if len(missing) > 0 {
-		return fmt.Errorf("claude binary %q lacks required read-only flags (%s); upgrade Claude Code (`claude update`) or select another provider/permission tier: %w",
-			binary, strings.Join(missing, ", "), provider.ErrTierUnsupported)
+		return errMissingFlags("claude", binary, "upgrade Claude Code (`claude update`)", missing)
 	}
 	return nil
 }
 
 func (c *Claude) CheckReady(ctx context.Context, binary string) error {
-	stdout, err := checkReadyAuth(ctx, "claude", binary, "claude auth login", c.checkReadOnlyCap, "auth", "status")
+	stdout, err := checkReadyAuth(ctx, "claude", binary, "claude auth login", c.checkRequiredFlags, "auth", "status")
 	if err != nil {
 		return err
 	}
@@ -83,32 +84,34 @@ func (c *Claude) BuildCommand(r provider.CommandRequest) (provider.Command, erro
 	if r.ProviderSessionID != "" {
 		args = append(args, "--resume", r.ProviderSessionID)
 	}
+	var allowed []string
 	switch r.Permissions {
 	case policy.ReadOnly:
-		if err := c.checkReadOnlyCap(context.Background(), r.Binary); err != nil {
+		if err := c.checkRequiredFlags(context.Background(), r.Binary); err != nil {
 			return provider.Command{}, err
 		}
 		args = append(args, "--permission-mode", "plan", "--permission-prompts", "none", "--tools", "Read,Glob,Grep,WebSearch,WebFetch")
-		if r.AllowDelegation {
-			args = append(args, "--allowedTools", "WebSearch,WebFetch,mcp__dom__*")
-		} else {
-			args = append(args, "--strict-mcp-config", "--allowedTools", "WebSearch,WebFetch", "--disallowedTools", "mcp__dom__*")
+		allowed = []string{"WebSearch", "WebFetch"}
+		if !r.AllowDelegation {
+			args = append(args, "--strict-mcp-config")
 		}
 	case policy.WorkspaceWrite:
 		args = append(args, "--permission-mode", "acceptEdits", "--permission-prompts", "none",
 			"--settings", `{"sandbox":{"enabled":true,"autoAllowBashIfSandboxed":true,"allowUnsandboxedCommands":false}}`)
-		if r.AllowDelegation {
-			args = append(args, "--allowedTools", "Read,Glob,Grep,WebSearch,WebFetch,Edit,Write,Bash,mcp__dom__*")
-		} else {
-			args = append(args, "--allowedTools", "Read,Glob,Grep,WebSearch,WebFetch,Edit,Write,Bash", "--disallowedTools", "mcp__dom__*")
-		}
+		allowed = []string{"Read", "Glob", "Grep", "WebSearch", "WebFetch", "Edit", "Write", "Bash"}
 	case policy.FullAccess:
 		args = append(args, "--dangerously-skip-permissions")
-		if !r.AllowDelegation {
-			args = append(args, "--disallowedTools", "mcp__dom__*")
-		}
 	default:
 		return provider.Command{}, fmt.Errorf("unsupported permission tier %q: %w", r.Permissions, provider.ErrTierUnsupported)
+	}
+	if r.AllowDelegation && r.Permissions != policy.FullAccess {
+		allowed = append(allowed, claudeDomMCPPattern)
+	}
+	if len(allowed) > 0 {
+		args = append(args, "--allowedTools", strings.Join(allowed, ","))
+	}
+	if !r.AllowDelegation {
+		args = append(args, "--disallowedTools", claudeDomMCPPattern)
 	}
 	return provider.Command{Args: args, StdinFromPrompt: true}, nil
 }
@@ -116,17 +119,11 @@ func (c *Claude) BuildCommand(r provider.CommandRequest) (provider.Command, erro
 func (c *Claude) NewParser() provider.OutputParser { return &claudeParser{} }
 
 func (c *Claude) ClassifyFailure(exitCode int, stderrTail []byte, r provider.Result) errs.FailureReason {
-	combined := combineFailureText(stderrTail, r)
-	for _, pat := range []string{
+	return classifyWithResumePatterns(stderrTail, r,
 		"no conversation found with session id",
 		"session not found",
 		"invalid session id",
-	} {
-		if strings.Contains(combined, pat) {
-			return errs.ReasonResumeBroken
-		}
-	}
-	return classifyCommon(combined)
+	)
 }
 
 type claudeParser struct {

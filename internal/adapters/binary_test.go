@@ -182,7 +182,7 @@ func TestCapabilityCacheHitInvalidateAndNoCacheOnError(t *testing.T) {
 	c := NewClaude()
 
 	// First call executes probe.
-	if err := c.checkReadOnlyCap(context.Background(), bin); err != nil {
+	if err := c.checkRequiredFlags(context.Background(), bin); err != nil {
 		t.Fatalf("first check failed: %v", err)
 	}
 	if got := readCount(); got != 1 {
@@ -190,7 +190,7 @@ func TestCapabilityCacheHitInvalidateAndNoCacheOnError(t *testing.T) {
 	}
 
 	// Second call hits cache.
-	if err := c.checkReadOnlyCap(context.Background(), bin); err != nil {
+	if err := c.checkRequiredFlags(context.Background(), bin); err != nil {
 		t.Fatalf("second check failed: %v", err)
 	}
 	if got := readCount(); got != 1 {
@@ -202,7 +202,7 @@ func TestCapabilityCacheHitInvalidateAndNoCacheOnError(t *testing.T) {
 	if err := os.Chtimes(bin, future, future); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.checkReadOnlyCap(context.Background(), bin); err != nil {
+	if err := c.checkRequiredFlags(context.Background(), bin); err != nil {
 		t.Fatalf("post-chtimes check failed: %v", err)
 	}
 	if got := readCount(); got != 2 {
@@ -215,14 +215,14 @@ func TestCapabilityCacheHitInvalidateAndNoCacheOnError(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("MOCKCLI_HELP_EXIT", "1")
-	if err := c.checkReadOnlyCap(context.Background(), bin); err == nil {
+	if err := c.checkRequiredFlags(context.Background(), bin); err == nil {
 		t.Fatal("expected error on non-zero --help exit")
 	}
 	if got := readCount(); got != 3 {
 		t.Fatalf("probe count after error = %d, want 3", got)
 	}
 	t.Setenv("MOCKCLI_HELP_EXIT", "")
-	if err := c.checkReadOnlyCap(context.Background(), bin); err != nil {
+	if err := c.checkRequiredFlags(context.Background(), bin); err != nil {
 		t.Fatalf("expected recovery after transient error, got: %v", err)
 	}
 	if got := readCount(); got != 4 {
@@ -237,11 +237,11 @@ func TestCapabilityCacheHitInvalidateAndNoCacheOnError(t *testing.T) {
 	t.Setenv("MOCKCLI_HELP_SLEEP_MS", "500")
 	ctxTimeout, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
-	if err := c.checkReadOnlyCap(ctxTimeout, bin); err == nil {
+	if err := c.checkRequiredFlags(ctxTimeout, bin); err == nil {
 		t.Fatal("expected timeout error")
 	}
 	t.Setenv("MOCKCLI_HELP_SLEEP_MS", "")
-	if err := c.checkReadOnlyCap(context.Background(), bin); err != nil {
+	if err := c.checkRequiredFlags(context.Background(), bin); err != nil {
 		t.Fatalf("expected recovery after timeout, got: %v", err)
 	}
 
@@ -252,10 +252,10 @@ func TestCapabilityCacheHitInvalidateAndNoCacheOnError(t *testing.T) {
 	}
 	ctxCancelled, cancelNow := context.WithCancel(context.Background())
 	cancelNow()
-	if err := c.checkReadOnlyCap(ctxCancelled, bin); err == nil {
+	if err := c.checkRequiredFlags(ctxCancelled, bin); err == nil {
 		t.Fatal("expected cancelled context error")
 	}
-	if err := c.checkReadOnlyCap(context.Background(), bin); err != nil {
+	if err := c.checkRequiredFlags(context.Background(), bin); err != nil {
 		t.Fatalf("expected recovery after cancelled context, got: %v", err)
 	}
 }
