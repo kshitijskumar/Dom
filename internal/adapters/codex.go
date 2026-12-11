@@ -21,28 +21,42 @@ func NewCodex() *Codex { return &Codex{} }
 
 func (c *Codex) Name() string { return "codex" }
 
+const (
+	codexModelSol61         = "gpt-6.1-sol"
+	codexModelSol6          = "gpt-6-sol"
+	codexModelLuna6         = "gpt-6-luna"
+	codexModelTerra56       = "gpt-5.6-terra"
+	codexModelAstra6        = "gpt-6-astra"
+	codexModelSol56         = "gpt-5.6-sol"
+	codexModelLuna56        = "gpt-5.6-luna"
+	codexModelDaybreakBlue  = "gpt-daybreak-blue-latest"
+	codexModelDaybreakRed   = "gpt-daybreak-red-latest"
+	codexModelAutoReview    = "codex-auto-review"
+)
+
 func (c *Codex) DefaultAliases() map[string]provider.Alias {
 	return map[string]provider.Alias{
-		"codex":         {Provider: "codex", Model: "gpt-6.1-sol"},
-		"sol":           {Provider: "codex", Model: "gpt-6.1-sol"},
-		"gpt-6.1-sol":   {Provider: "codex", Model: "gpt-6.1-sol"},
-		"sol-6":         {Provider: "codex", Model: "gpt-6-sol"},
-		"gpt-6-sol":     {Provider: "codex", Model: "gpt-6-sol"},
-		"luna":          {Provider: "codex", Model: "gpt-6-luna"},
-		"gpt-6-luna":    {Provider: "codex", Model: "gpt-6-luna"},
-		"terra":         {Provider: "codex", Model: "gpt-5.6-terra"},
-		"gpt-5.6-terra": {Provider: "codex", Model: "gpt-5.6-terra"},
-		"astra":         {Provider: "codex", Model: "gpt-6-astra"},
-		"gpt-6-astra":   {Provider: "codex", Model: "gpt-6-astra"},
+		"codex":           {Provider: "codex", Model: codexModelSol61},
+		"sol":             {Provider: "codex", Model: codexModelSol61},
+		codexModelSol61:   {Provider: "codex", Model: codexModelSol61},
+		"sol-6":           {Provider: "codex", Model: codexModelSol6},
+		codexModelSol6:    {Provider: "codex", Model: codexModelSol6},
+		"luna":            {Provider: "codex", Model: codexModelLuna6},
+		codexModelLuna6:   {Provider: "codex", Model: codexModelLuna6},
+		"terra":           {Provider: "codex", Model: codexModelTerra56},
+		codexModelTerra56: {Provider: "codex", Model: codexModelTerra56},
+		"astra":           {Provider: "codex", Model: codexModelAstra6},
+		codexModelAstra6:  {Provider: "codex", Model: codexModelAstra6},
 	}
 }
 
 func (c *Codex) Resolve(model string, e policy.Effort) (string, policy.Effort, error) {
 	if e == policy.EffortMax {
 		switch model {
-		case "gpt-6.1-sol", "gpt-6-sol", "gpt-6-luna",
-			"gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna",
-			"gpt-6-astra", "codex-auto-review":
+		case codexModelSol61, codexModelSol6, codexModelLuna6,
+			codexModelSol56, codexModelTerra56, codexModelLuna56,
+			codexModelAstra6, codexModelDaybreakBlue, codexModelDaybreakRed,
+			codexModelAutoReview:
 			// Verified catalog models supporting max.
 		default:
 			e = effortXHigh
@@ -117,7 +131,7 @@ func (c *Codex) BuildCommand(r provider.CommandRequest) (provider.Command, error
 	if r.Permissions == policy.ReadOnly {
 		args = append(args, "--ignore-rules")
 	}
-	args = append(args, "-m", r.Model, "-c", effortKV)
+	args = append(args, "-m", r.Model, "-c", effortKV, "-c", "mcp_servers.dom.enabled=false")
 	if r.ProviderSessionID == "" {
 		args = append(args, "--sandbox", sandboxMode, "-")
 	} else {
