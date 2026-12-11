@@ -39,10 +39,10 @@ func (a *Agy) DefaultAliases() map[string]provider.Alias {
 func (a *Agy) Resolve(model string, e policy.Effort) (string, policy.Effort, error) {
 	if e == policy.EffortMax {
 		switch model {
-		case "gemini-4-neon", "gemini-4-hydrogen":
-			e = effortXHigh
 		case "gemini-4-carbon", "claude-opus-5-5", "claude-sonnet-5-5":
 			e = policy.EffortHigh
+		default:
+			e = effortXHigh
 		}
 	}
 	return model, e, nil

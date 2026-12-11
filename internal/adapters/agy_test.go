@@ -51,7 +51,7 @@ func TestAgyAliasesAndResolve(t *testing.T) {
 		{"claude-opus-5-5", policy.EffortMax, policy.EffortHigh},
 		{"claude-sonnet-5-5", policy.EffortMax, policy.EffortHigh},
 		{"gemini-custom", policy.EffortLow, policy.EffortLow},
-		{"gemini-custom", policy.EffortMax, policy.EffortMax},
+		{"gemini-custom", policy.EffortMax, effortXHigh},
 	}
 	for _, tc := range resolveCases {
 		m, e, err := a.Resolve(tc.model, tc.in)
