@@ -9,46 +9,22 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/kshitijskumar/dom/internal/adapters/testdata/mockcli/wire"
 )
 
-type scenario struct {
-	Record          string   `json:"record,omitempty"`
-	Mode            string   `json:"mode,omitempty"`
-	SessionID       string   `json:"session_id,omitempty"`
-	Progress        []string `json:"progress,omitempty"`
-	DelayMs         int      `json:"delay_ms,omitempty"`
-	Final           string   `json:"final,omitempty"`
-	InputTokens     int64    `json:"input_tokens,omitempty"`
-	CacheReadTokens int64    `json:"cache_read_tokens,omitempty"`
-	OutputTokens    int64    `json:"output_tokens,omitempty"`
-	CostUSD         float64  `json:"cost_usd,omitempty"`
-	StderrNoise     string   `json:"stderr_noise,omitempty"`
-	ErrorText       string   `json:"error_text,omitempty"`
-}
-
-type invocation struct {
-	Provider string            `json:"provider"`
-	Args     []string          `json:"args"`
-	Cwd      string            `json:"cwd"`
-	Stdin    string            `json:"stdin"`
-	Prompt   string            `json:"prompt"`
-	Env      map[string]string `json:"env"`
-}
-
 func main() {
-	provider := os.Getenv("MOCKCLI_PROVIDER")
-	if provider == "" {
-		base := filepath.Base(os.Args[0])
-		switch {
-		case strings.Contains(base, "claude"):
-			provider = "claude"
-		case strings.Contains(base, "agy"):
-			provider = "agy"
-		case strings.Contains(base, "codex"):
-			provider = "codex"
-		default:
-			provider = base
-		}
+	base := filepath.Base(os.Args[0])
+	var provider string
+	switch {
+	case strings.Contains(base, "claude"):
+		provider = "claude"
+	case strings.Contains(base, "agy"):
+		provider = "agy"
+	case strings.Contains(base, "codex"):
+		provider = "codex"
+	default:
+		provider = base
 	}
 
 	args := os.Args[1:]
@@ -89,7 +65,7 @@ func main() {
 		}
 	}
 
-	var sc scenario
+	var sc wire.Scenario
 	if strings.HasPrefix(strings.TrimSpace(promptText), "{") {
 		_ = json.Unmarshal([]byte(promptText), &sc)
 	}
@@ -207,7 +183,7 @@ func recordInvocation(path, provider string, args []string, stdinText, promptTex
 			env[k] = v
 		}
 	}
-	inv := invocation{
+	inv := wire.Invocation{
 		Provider: provider,
 		Args:     args,
 		Cwd:      cwd,
@@ -237,7 +213,7 @@ func emitJSON(v any) {
 	fmt.Println(string(b))
 }
 
-func runClaude(args []string, sc scenario) int {
+func runClaude(args []string, sc wire.Scenario) int {
 	sid := sc.SessionID
 	if sid == "" {
 		sid = argValue(args, "--resume")
@@ -325,7 +301,7 @@ func runClaude(args []string, sc scenario) int {
 	return 0
 }
 
-func runAgy(args []string, sc scenario) int {
+func runAgy(args []string, sc wire.Scenario) int {
 	cid := sc.SessionID
 	if cid == "" {
 		cid = argValue(args, "--conversation")
@@ -415,7 +391,7 @@ func runAgy(args []string, sc scenario) int {
 	return 0
 }
 
-func runCodex(args []string, sc scenario) int {
+func runCodex(args []string, sc wire.Scenario) int {
 	tid := sc.SessionID
 	if tid == "" {
 		// On resume: ... resume ... <thread_id> -
