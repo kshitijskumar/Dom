@@ -89,7 +89,6 @@ func TestCodexBuildCommand(t *testing.T) {
 		bin, "-a", "never", "exec", "--json", "--skip-git-repo-check", "--ignore-rules",
 		"-m", "gpt-6.1-sol",
 		"-c", `model_reasoning_effort="xhigh"`,
-		"-c", "mcp_servers.dom.enabled=false",
 		"--sandbox", "read-only",
 		"-",
 	}
@@ -112,7 +111,6 @@ func TestCodexBuildCommand(t *testing.T) {
 		bin, "-a", "never", "exec", "resume", "--json", "--skip-git-repo-check", "--ignore-rules",
 		"-m", "gpt-6.1-sol",
 		"-c", `model_reasoning_effort="high"`,
-		"-c", "mcp_servers.dom.enabled=false",
 		"-c", `sandbox_mode="read-only"`,
 		"thread-ro",
 		"-",
@@ -137,7 +135,6 @@ func TestCodexBuildCommand(t *testing.T) {
 		bin, "-a", "never", "exec", "resume", "--json", "--skip-git-repo-check",
 		"-m", "gpt-6.1-sol",
 		"-c", `model_reasoning_effort="medium"`,
-		"-c", "mcp_servers.dom.enabled=false",
 		"-c", `sandbox_mode="workspace-write"`,
 		"thread-xyz",
 		"-",

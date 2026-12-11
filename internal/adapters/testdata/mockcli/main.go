@@ -392,6 +392,21 @@ func runAgy(args []string, sc wire.Scenario) int {
 }
 
 func runCodex(args []string, sc wire.Scenario) int {
+	// Reject transport-less mcp_servers.<name>.enabled overrides just like real codex 0.160.0.
+	for i := 0; i < len(args)-1; i++ {
+		if args[i] == "-c" || args[i] == "--config" {
+			kv := args[i+1]
+			if strings.HasPrefix(kv, "mcp_servers.") && strings.Contains(kv, ".enabled=") {
+				server := strings.TrimPrefix(kv, "mcp_servers.")
+				if idx := strings.IndexByte(server, '.'); idx >= 0 {
+					server = server[:idx]
+				}
+				fmt.Fprintf(os.Stderr, "Error loading config.toml: invalid transport in 'mcp_servers.%s'\n", server)
+				return 1
+			}
+		}
+	}
+
 	tid := sc.SessionID
 	if tid == "" {
 		// On resume: ... resume ... <thread_id> -

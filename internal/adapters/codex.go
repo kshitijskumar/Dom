@@ -131,7 +131,7 @@ func (c *Codex) BuildCommand(r provider.CommandRequest) (provider.Command, error
 	if r.Permissions == policy.ReadOnly {
 		args = append(args, "--ignore-rules")
 	}
-	args = append(args, "-m", r.Model, "-c", effortKV, "-c", "mcp_servers.dom.enabled=false")
+	args = append(args, "-m", r.Model, "-c", effortKV)
 	if r.ProviderSessionID == "" {
 		args = append(args, "--sandbox", sandboxMode, "-")
 	} else {
