@@ -35,7 +35,7 @@ func (c *Claude) Resolve(model string, e policy.Effort) (string, policy.Effort, 
 }
 
 func (c *Claude) FindBinary(override string) (string, error) {
-	return findBinary("claude", override, nil)
+	return findBinary("claude", override)
 }
 
 func (c *Claude) checkReadOnlyCap(ctx context.Context, binary string) error {

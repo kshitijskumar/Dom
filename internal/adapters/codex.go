@@ -43,7 +43,7 @@ func (c *Codex) Resolve(model string, e policy.Effort) (string, policy.Effort, e
 }
 
 func (c *Codex) FindBinary(override string) (string, error) {
-	return findBinary("codex", override, nil)
+	return findBinary("codex", override)
 }
 
 func (c *Codex) checkReadOnlyCap(ctx context.Context, binary string) error {

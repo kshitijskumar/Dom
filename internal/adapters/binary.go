@@ -13,55 +13,19 @@ import (
 	"time"
 
 	"github.com/kshitijskumar/dom/internal/errs"
+	"github.com/kshitijskumar/dom/internal/platform"
 	"github.com/kshitijskumar/dom/internal/provider"
 )
 
 var defaultProbeTimeout = 5 * time.Second
 
-// defaultSearchDirs returns fallback directories checked when a binary is not
-// found on PATH (for example in GUI Desktop/IDE environments with minimal PATH).
-func defaultSearchDirs() []string {
-	var dirs []string
-	if home, err := os.UserHomeDir(); err == nil && home != "" {
-		dirs = append(dirs,
-			filepath.Join(home, ".local", "bin"),
-			filepath.Join(home, ".claude", "local"),
-			filepath.Join(home, ".npm-global", "bin"),
-			filepath.Join(home, ".nvm", "current", "bin"),
-			filepath.Join(home, ".volta", "bin"),
-			filepath.Join(home, ".bun", "bin"),
-			filepath.Join(home, "bin"),
-		)
-	}
-	dirs = append(dirs,
-		"/opt/homebrew/bin",
-		"/usr/local/bin",
-		"/usr/bin",
-	)
-	return dirs
-}
-
-func isExecutable(path string) error {
-	st, err := os.Stat(path)
-	if err != nil {
-		return err
-	}
-	if st.IsDir() {
-		return fmt.Errorf("%q is a directory", path)
-	}
-	if st.Mode()&0o111 == 0 {
-		return fmt.Errorf("%q is not executable", path)
-	}
-	return nil
-}
-
 // findBinary resolves a provider CLI executable with strict precedence:
 // explicit config override (fail-fast if invalid), PATH lookup, then fallback
 // install directories.
-func findBinary(name, override string, extraDirs []string) (string, error) {
+func findBinary(name, override string) (string, error) {
 	if override != "" {
-		if err := isExecutable(override); err != nil {
-			return "", fmt.Errorf("configured %s binary %q is invalid: %w (check [providers.%s] binary in config)", name, override, err, name)
+		if !platform.IsExecutable(override) {
+			return "", fmt.Errorf("configured %s binary %q is not an executable file (check [providers.%s] binary in config)", name, override, name)
 		}
 		abs, err := filepath.Abs(override)
 		if err != nil {
@@ -72,10 +36,10 @@ func findBinary(name, override string, extraDirs []string) (string, error) {
 	if p, err := exec.LookPath(name); err == nil {
 		return p, nil
 	}
-	dirs := append(defaultSearchDirs(), extraDirs...)
+	dirs := platform.BinarySearchDirs()
 	for _, dir := range dirs {
 		candidate := filepath.Join(dir, name)
-		if err := isExecutable(candidate); err == nil {
+		if platform.IsExecutable(candidate) {
 			return candidate, nil
 		}
 	}
@@ -109,7 +73,7 @@ func runProbe(ctx context.Context, binary string, args ...string) (stdout, stder
 }
 
 func checkReadyAuth(ctx context.Context, name, override, loginHint string, checkCap func(context.Context, string) error, authArgs ...string) ([]byte, error) {
-	bin, err := findBinary(name, override, nil)
+	bin, err := findBinary(name, override)
 	if err != nil {
 		return nil, err
 	}

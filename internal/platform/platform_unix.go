@@ -12,6 +12,9 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
 	"syscall"
 )
 
@@ -129,4 +132,72 @@ func InheritedLocks(n int) []*os.File {
 		files = append(files, os.NewFile(uintptr(fd), "inherited-lock"))
 	}
 	return files
+}
+
+// IsExecutable reports whether path exists, is not a directory, and has an
+// executable permission bit set.
+func IsExecutable(path string) bool {
+	st, err := os.Stat(path)
+	return err == nil && !st.IsDir() && st.Mode()&0o111 != 0
+}
+
+// BinarySearchDirs returns fallback directories checked when a provider CLI is
+// not found on PATH (for example in GUI Desktop/IDE environments with minimal PATH).
+func BinarySearchDirs() []string {
+	var dirs []string
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		dirs = append(dirs,
+			filepath.Join(home, ".local", "bin"),
+			filepath.Join(home, ".claude", "local"),
+			filepath.Join(home, ".npm-global", "bin"),
+			filepath.Join(home, ".nvm", "current", "bin"),
+		)
+		if matches, err := filepath.Glob(filepath.Join(home, ".nvm", "versions", "node", "*", "bin")); err == nil && len(matches) > 0 {
+			sort.Slice(matches, func(i, j int) bool {
+				return compareNodeVersionDir(matches[i], matches[j]) > 0
+			})
+			dirs = append(dirs, matches...)
+		}
+		dirs = append(dirs,
+			filepath.Join(home, "Library", "pnpm"),
+			filepath.Join(home, ".local", "share", "pnpm"),
+			filepath.Join(home, ".volta", "bin"),
+			filepath.Join(home, ".bun", "bin"),
+			filepath.Join(home, "bin"),
+		)
+	}
+	dirs = append(dirs,
+		"/opt/homebrew/bin",
+		"/usr/local/bin",
+		"/usr/bin",
+	)
+	return dirs
+}
+
+func compareNodeVersionDir(a, b string) int {
+	va := parseSemver(filepath.Base(filepath.Dir(a)))
+	vb := parseSemver(filepath.Base(filepath.Dir(b)))
+	for i := range va {
+		if va[i] != vb[i] {
+			if va[i] < vb[i] {
+				return -1
+			}
+			return 1
+		}
+	}
+	return strings.Compare(a, b)
+}
+
+func parseSemver(s string) [3]int {
+	s = strings.TrimPrefix(s, "v")
+	var out [3]int
+	parts := strings.SplitN(s, ".", 3)
+	for i := 0; i < len(parts) && i < 3; i++ {
+		p := parts[i]
+		if idx := strings.IndexAny(p, "-+"); idx >= 0 {
+			p = p[:idx]
+		}
+		out[i], _ = strconv.Atoi(p)
+	}
+	return out
 }

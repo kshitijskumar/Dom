@@ -86,14 +86,19 @@ func TestMain(m *testing.M) {
 
 func TestFindBinaryPrecedenceAndErrors(t *testing.T) {
 	dir := t.TempDir()
+	fakeHome := filepath.Join(dir, "home")
+	t.Setenv("HOME", fakeHome)
+
 	overrideBin := filepath.Join(dir, "override-bin")
 	pathDir := filepath.Join(dir, "pathdir")
-	fallbackDir := filepath.Join(dir, "fallbackdir")
-	if err := os.MkdirAll(pathDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(fallbackDir, 0o755); err != nil {
-		t.Fatal(err)
+	localBinDir := filepath.Join(fakeHome, ".local", "bin")
+	nvmOldDir := filepath.Join(fakeHome, ".nvm", "versions", "node", "v20.2.0", "bin")
+	nvmNewDir := filepath.Join(fakeHome, ".nvm", "versions", "node", "v22.10.0", "bin")
+	pnpmDir := filepath.Join(fakeHome, ".local", "share", "pnpm")
+	for _, d := range []string{pathDir, localBinDir, nvmOldDir, nvmNewDir, pnpmDir} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	writeExec := func(p string) {
@@ -104,12 +109,17 @@ func TestFindBinaryPrecedenceAndErrors(t *testing.T) {
 	writeExec(overrideBin)
 	pathBin := filepath.Join(pathDir, "testcli-unique-dom")
 	writeExec(pathBin)
-	fallbackBin := filepath.Join(fallbackDir, "testcli-unique-dom")
+	fallbackBin := filepath.Join(localBinDir, "testcli-unique-dom")
 	writeExec(fallbackBin)
+	writeExec(filepath.Join(nvmOldDir, "nvm-cli-dom"))
+	nvmNewBin := filepath.Join(nvmNewDir, "nvm-cli-dom")
+	writeExec(nvmNewBin)
+	pnpmBin := filepath.Join(pnpmDir, "pnpm-cli-dom")
+	writeExec(pnpmBin)
 
 	// 1. Explicit override wins over PATH and fallback dirs.
 	t.Setenv("PATH", pathDir)
-	got, err := findBinary("testcli-unique-dom", overrideBin, []string{fallbackDir})
+	got, err := findBinary("testcli-unique-dom", overrideBin)
 	if err != nil {
 		t.Fatalf("override lookup failed: %v", err)
 	}
@@ -126,7 +136,7 @@ func TestFindBinaryPrecedenceAndErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gotRel, err := findBinary("testcli-unique-dom", relOverride, []string{fallbackDir})
+	gotRel, err := findBinary("testcli-unique-dom", relOverride)
 	if err != nil {
 		t.Fatalf("relative override lookup failed: %v", err)
 	}
@@ -140,7 +150,7 @@ func TestFindBinaryPrecedenceAndErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, bad := range []string{filepath.Join(dir, "does-not-exist"), nonExec, dir} {
-		if got, err := findBinary("testcli-unique-dom", bad, []string{fallbackDir}); err == nil {
+		if got, err := findBinary("testcli-unique-dom", bad); err == nil {
 			t.Fatalf("expected error for bad override %q, got %q", bad, got)
 		} else if !strings.Contains(err.Error(), "[providers.testcli-unique-dom] binary") {
 			t.Errorf("error %q missing config override hint", err)
@@ -148,7 +158,7 @@ func TestFindBinaryPrecedenceAndErrors(t *testing.T) {
 	}
 
 	// 3. PATH lookup succeeds when override is empty.
-	got, err = findBinary("testcli-unique-dom", "", []string{fallbackDir})
+	got, err = findBinary("testcli-unique-dom", "")
 	if err != nil {
 		t.Fatalf("PATH lookup failed: %v", err)
 	}
@@ -158,7 +168,7 @@ func TestFindBinaryPrecedenceAndErrors(t *testing.T) {
 
 	// 4. Fallback directory lookup succeeds when PATH is empty (GUI Desktop scenario).
 	t.Setenv("PATH", "")
-	got, err = findBinary("testcli-unique-dom", "", []string{fallbackDir})
+	got, err = findBinary("testcli-unique-dom", "")
 	if err != nil {
 		t.Fatalf("fallback lookup failed: %v", err)
 	}
@@ -166,8 +176,24 @@ func TestFindBinaryPrecedenceAndErrors(t *testing.T) {
 		t.Fatalf("got %q, want %q", got, fallbackBin)
 	}
 
+	// 4b. NVM version directories are searched newest-first and pnpm dirs are included.
+	gotNvm, err := findBinary("nvm-cli-dom", "")
+	if err != nil {
+		t.Fatalf("nvm fallback lookup failed: %v", err)
+	}
+	if gotNvm != nvmNewBin {
+		t.Fatalf("nvm lookup got %q, want newest %q", gotNvm, nvmNewBin)
+	}
+	gotPnpm, err := findBinary("pnpm-cli-dom", "")
+	if err != nil {
+		t.Fatalf("pnpm fallback lookup failed: %v", err)
+	}
+	if gotPnpm != pnpmBin {
+		t.Fatalf("pnpm lookup got %q, want %q", gotPnpm, pnpmBin)
+	}
+
 	// 5. Missing binary returns actionable error naming override config key.
-	_, err = findBinary("missing-dom-cli-xyz", "", nil)
+	_, err = findBinary("missing-dom-cli-xyz", "")
 	if err == nil {
 		t.Fatal("expected error for missing binary")
 	}

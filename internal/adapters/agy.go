@@ -52,7 +52,7 @@ func (a *Agy) Resolve(model string, e policy.Effort) (string, policy.Effort, err
 }
 
 func (a *Agy) FindBinary(override string) (string, error) {
-	return findBinary("agy", override, nil)
+	return findBinary("agy", override)
 }
 
 func (a *Agy) checkReadOnlyCap(ctx context.Context, binary string) error {
