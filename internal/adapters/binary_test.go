@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/kshitijskumar/dom/internal/errs"
 )
 
 type cachedBinary struct {
@@ -329,8 +331,8 @@ func TestClassifyCommonAvoidsBare429FalsePositives(t *testing.T) {
 		"request id 8f429a failed",
 		"overloaded_error: anthropic servers overloaded",
 	} {
-		if got := classifyCommon(nonRateLimit); got != "cli_error" {
-			t.Errorf("classifyCommon(%q) = %q, want cli_error", nonRateLimit, got)
+		if got := classifyCommon(nonRateLimit); got != errs.ReasonCLIError {
+			t.Errorf("classifyCommon(%q) = %q, want %q", nonRateLimit, got, errs.ReasonCLIError)
 		}
 	}
 	for _, rateLimit := range []string{
@@ -340,8 +342,8 @@ func TestClassifyCommonAvoidsBare429FalsePositives(t *testing.T) {
 		"error 429: retry later",
 		"429 too many requests",
 	} {
-		if got := classifyCommon(rateLimit); got != "rate_limited" {
-			t.Errorf("classifyCommon(%q) = %q, want rate_limited", rateLimit, got)
+		if got := classifyCommon(rateLimit); got != errs.ReasonRateLimited {
+			t.Errorf("classifyCommon(%q) = %q, want %q", rateLimit, got, errs.ReasonRateLimited)
 		}
 	}
 }
