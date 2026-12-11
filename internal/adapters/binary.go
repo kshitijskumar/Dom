@@ -41,9 +41,10 @@ func findBinary(name, override string) (string, error) {
 	}
 	dirs := platform.BinarySearchDirs()
 	for _, dir := range dirs {
-		candidate := filepath.Join(dir, name)
-		if platform.IsExecutable(candidate) {
-			return candidate, nil
+		for _, candidate := range platform.ExecutableCandidates(dir, name) {
+			if platform.IsExecutable(candidate) {
+				return candidate, nil
+			}
 		}
 	}
 	return "", fmt.Errorf("%s binary not found in PATH or standard install directories (%s); install %s or set [providers.%s] binary in config",

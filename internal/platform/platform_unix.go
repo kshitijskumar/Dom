@@ -139,6 +139,12 @@ func IsExecutable(path string) bool {
 	return err == nil && !st.IsDir() && st.Mode()&0o111 != 0
 }
 
+// ExecutableCandidates returns candidate executable paths for name inside dir.
+// On Unix this is simply dir/name; a Windows implementation can add .exe/.cmd.
+func ExecutableCandidates(dir, name string) []string {
+	return []string{filepath.Join(dir, name)}
+}
+
 // BinarySearchDirs returns fallback directories checked when a provider CLI is
 // not found on PATH (for example in GUI Desktop/IDE environments with minimal PATH).
 func BinarySearchDirs() []string {
