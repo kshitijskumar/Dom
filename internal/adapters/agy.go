@@ -69,14 +69,49 @@ func (a *Agy) FindBinary(override string) (string, error) {
 	return findBinary("agy", override)
 }
 
+type agyTierSpec struct {
+	probeFlags          bool
+	extraRequiredFlags  []string
+	args                []string
+	baseAllow           []string
+	baseDeny            []string
+	denyAllMCPOnNoDeleg bool
+}
+
+var agyBaseRequiredFlags = []string{
+	"--print", "--output-format", "--model", "--effort", "--conversation", "--disable-slash-commands", "--settings",
+}
+
+var agyTiers = map[policy.Tier]agyTierSpec{
+	policy.ReadOnly: {
+		probeFlags:          true,
+		baseAllow:           []string{"read_file(*)", "read_url(*)"},
+		baseDeny:            []string{"write_file(*)", "command(*)", "execute_url(*)", "download_url(*)"},
+		denyAllMCPOnNoDeleg: true,
+	},
+	policy.WorkspaceWrite: {
+		probeFlags:         true,
+		extraRequiredFlags: []string{"--mode", "--sandbox"},
+		args:               []string{"--mode", "accept-edits", "--sandbox"},
+		baseAllow:          []string{"read_file(*)", "read_url(*)", "command(*)"},
+	},
+	policy.FullAccess: {
+		args: []string{"--dangerously-skip-permissions"},
+	},
+}
+
 func (a *Agy) checkRequiredFlags(ctx context.Context, binary string, tier policy.Tier, allTiers bool) error {
 	helpText, err := a.capCache.helpText(ctx, "agy --help", binary, "--help")
 	if err != nil {
 		return err
 	}
-	required := []string{"--print", "--output-format", "--model", "--effort", "--conversation", "--disable-slash-commands", "--settings"}
-	if allTiers || tier != policy.ReadOnly {
-		required = append(required, "--mode", "--sandbox")
+	required := append([]string(nil), agyBaseRequiredFlags...)
+	if allTiers {
+		for _, t := range []policy.Tier{policy.ReadOnly, policy.WorkspaceWrite} {
+			required = append(required, agyTiers[t].extraRequiredFlags...)
+		}
+	} else {
+		required = append(required, agyTiers[tier].extraRequiredFlags...)
 	}
 	if missing := missingFlags(helpText, required...); len(missing) > 0 {
 		return errUnsupportedFlags("agy", binary, missing, "upgrade Antigravity CLI (`agy update`)")
@@ -162,7 +197,11 @@ func (a *Agy) BuildCommand(r provider.CommandRequest) (provider.Command, error) 
 		args = append(args, "--conversation", r.ProviderSessionID)
 	}
 
-	if r.Permissions == policy.ReadOnly || r.Permissions == policy.WorkspaceWrite {
+	spec, ok := agyTiers[r.Permissions]
+	if !ok {
+		return provider.Command{}, errUnsupportedTier(r.Permissions)
+	}
+	if spec.probeFlags {
 		if err := a.checkRequiredFlags(context.Background(), r.Binary, r.Permissions, false); err != nil {
 			return provider.Command{}, err
 		}
@@ -177,23 +216,15 @@ func (a *Agy) BuildCommand(r provider.CommandRequest) (provider.Command, error) 
 			return provider.Command{}, err
 		}
 	}
-	var perms agyPermissions
-	switch r.Permissions {
-	case policy.ReadOnly:
-		perms.Allow = []string{"read_file(*)", "read_url(*)"}
-		perms.Deny = []string{"write_file(*)", "command(*)", "execute_url(*)", "download_url(*)"}
-	case policy.WorkspaceWrite:
-		perms.Allow = []string{"read_file(*)", "read_url(*)", "command(*)"}
-		args = append(args, "--mode", "accept-edits", "--sandbox")
-	case policy.FullAccess:
-		args = append(args, "--dangerously-skip-permissions")
-	default:
-		return provider.Command{}, fmt.Errorf("unsupported permission tier %q: %w", r.Permissions, provider.ErrTierUnsupported)
-	}
 
+	args = append(args, spec.args...)
+	perms := agyPermissions{
+		Allow: append([]string(nil), spec.baseAllow...),
+		Deny:  append([]string(nil), spec.baseDeny...),
+	}
 	if r.AllowDelegation {
 		perms.Allow = append(perms.Allow, "mcp(dom/*)")
-	} else if r.Permissions == policy.ReadOnly {
+	} else if spec.denyAllMCPOnNoDeleg {
 		perms.Deny = append(perms.Deny, "mcp(*)")
 	} else {
 		perms.Deny = append(perms.Deny, "mcp(dom/*)")

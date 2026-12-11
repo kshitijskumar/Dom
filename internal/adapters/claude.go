@@ -134,7 +134,7 @@ func (c *Claude) CheckReady(ctx context.Context, binary string) error {
 func (c *Claude) BuildCommand(r provider.CommandRequest) (provider.Command, error) {
 	spec, ok := claudeTiers[r.Permissions]
 	if !ok {
-		return provider.Command{}, fmt.Errorf("unsupported permission tier %q: %w", r.Permissions, provider.ErrTierUnsupported)
+		return provider.Command{}, errUnsupportedTier(r.Permissions)
 	}
 	if len(spec.extraRequiredFlags) > 0 {
 		if err := c.checkRequiredFlags(context.Background(), r.Binary, r.Permissions, false); err != nil {

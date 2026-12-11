@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/kshitijskumar/dom/internal/policy"
 	"github.com/kshitijskumar/dom/internal/provider"
 )
 
@@ -63,6 +64,10 @@ func (c *capabilityCache) helpText(ctx context.Context, label, binary string, pr
 func errUnsupportedFlags(providerName, binary string, missing []string, upgradeHint string) error {
 	return fmt.Errorf("%s binary %q lacks required flags (%s); %s or select another provider/permission tier: %w",
 		providerName, binary, strings.Join(missing, ", "), upgradeHint, provider.ErrTierUnsupported)
+}
+
+func errUnsupportedTier(tier policy.Tier) error {
+	return fmt.Errorf("unsupported permission tier %q: %w", tier, provider.ErrTierUnsupported)
 }
 
 func missingFlags(helpText string, required ...string) []string {

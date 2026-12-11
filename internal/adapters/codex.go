@@ -69,6 +69,27 @@ func (c *Codex) FindBinary(override string) (string, error) {
 	return findBinary("codex", override)
 }
 
+type codexTierSpec struct {
+	probeFlags  bool
+	sandboxMode string
+	ignoreRules bool
+}
+
+var codexTiers = map[policy.Tier]codexTierSpec{
+	policy.ReadOnly: {
+		probeFlags:  true,
+		sandboxMode: "read-only",
+		ignoreRules: true,
+	},
+	policy.WorkspaceWrite: {
+		probeFlags:  true,
+		sandboxMode: "workspace-write",
+	},
+	policy.FullAccess: {
+		sandboxMode: "danger-full-access",
+	},
+}
+
 func (c *Codex) checkRequiredFlags(ctx context.Context, binary string, tier policy.Tier, allTiers bool) error {
 	topHelp, err := c.capCache.helpText(ctx, "codex --help", binary, "--help")
 	if err != nil {
@@ -84,7 +105,7 @@ func (c *Codex) checkRequiredFlags(ctx context.Context, binary string, tier poli
 	}
 	execRequired := []string{"--sandbox", "--json", "--skip-git-repo-check", "--model", "--config"}
 	resumeRequired := []string{"--json", "--skip-git-repo-check", "--model", "--config"}
-	if allTiers || tier == policy.ReadOnly {
+	if allTiers || codexTiers[tier].ignoreRules {
 		execRequired = append(execRequired, "--ignore-rules")
 		resumeRequired = append(resumeRequired, "--ignore-rules")
 	}
@@ -105,21 +126,14 @@ func (c *Codex) CheckReady(ctx context.Context, binary string) error {
 }
 
 func (c *Codex) BuildCommand(r provider.CommandRequest) (provider.Command, error) {
-	if r.Permissions == policy.ReadOnly || r.Permissions == policy.WorkspaceWrite {
+	spec, ok := codexTiers[r.Permissions]
+	if !ok {
+		return provider.Command{}, errUnsupportedTier(r.Permissions)
+	}
+	if spec.probeFlags {
 		if err := c.checkRequiredFlags(context.Background(), r.Binary, r.Permissions, false); err != nil {
 			return provider.Command{}, err
 		}
-	}
-	var sandboxMode string
-	switch r.Permissions {
-	case policy.ReadOnly:
-		sandboxMode = "read-only"
-	case policy.WorkspaceWrite:
-		sandboxMode = "workspace-write"
-	case policy.FullAccess:
-		sandboxMode = "danger-full-access"
-	default:
-		return provider.Command{}, fmt.Errorf("unsupported permission tier %q: %w", r.Permissions, provider.ErrTierUnsupported)
 	}
 
 	effortKV := fmt.Sprintf("model_reasoning_effort=%q", string(r.Effort))
@@ -128,14 +142,14 @@ func (c *Codex) BuildCommand(r provider.CommandRequest) (provider.Command, error
 		args = append(args, "resume")
 	}
 	args = append(args, "--json", "--skip-git-repo-check")
-	if r.Permissions == policy.ReadOnly {
+	if spec.ignoreRules {
 		args = append(args, "--ignore-rules")
 	}
 	args = append(args, "-m", r.Model, "-c", effortKV)
 	if r.ProviderSessionID == "" {
-		args = append(args, "--sandbox", sandboxMode, "-")
+		args = append(args, "--sandbox", spec.sandboxMode, "-")
 	} else {
-		args = append(args, "-c", fmt.Sprintf("sandbox_mode=%q", sandboxMode), r.ProviderSessionID, "-")
+		args = append(args, "-c", fmt.Sprintf("sandbox_mode=%q", spec.sandboxMode), r.ProviderSessionID, "-")
 	}
 	return provider.Command{Args: args, StdinFromPrompt: true}, nil
 }
