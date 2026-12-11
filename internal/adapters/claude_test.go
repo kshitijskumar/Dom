@@ -51,7 +51,7 @@ func TestClaudeBuildCommand(t *testing.T) {
 		t.Fatal("expected StdinFromPrompt=true")
 	}
 	wantStart := []string{
-		bin, "-p", "--output-format", "stream-json", "--verbose",
+		bin, "-p", "--output-format", "stream-json", "--verbose", "--disable-slash-commands",
 		"--model", "opus", "--effort", "high",
 		"--permission-mode", "plan", "--permission-prompts", "none",
 		"--tools", "Read,Glob,Grep,WebSearch,WebFetch",
@@ -158,6 +158,7 @@ func TestClaudeReadOnlyFailClosed(t *testing.T) {
 		wantWW bool
 	}{
 		{omit: "--permission-prompts", wantRO: true, wantWW: true},
+		{omit: "--disable-slash-commands", wantRO: true, wantWW: true},
 		{omit: "--tools", wantRO: true, wantWW: false},
 		{omit: "--strict-mcp-config", wantRO: true, wantWW: false},
 		{omit: "--settings", wantRO: false, wantWW: true},

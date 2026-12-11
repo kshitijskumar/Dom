@@ -47,7 +47,7 @@ func (c *Claude) checkRequiredFlags(ctx context.Context, binary string, tier pol
 	}
 	required := []string{
 		"--print", "--output-format", "--model", "--effort", "--resume",
-		"--permission-mode", "--permission-prompts",
+		"--disable-slash-commands", "--permission-mode", "--permission-prompts",
 	}
 	switch tier {
 	case policy.ReadOnly:
@@ -88,6 +88,7 @@ func (c *Claude) BuildCommand(r provider.CommandRequest) (provider.Command, erro
 		"-p",
 		"--output-format", "stream-json",
 		"--verbose",
+		"--disable-slash-commands",
 		"--model", r.Model,
 		"--effort", string(r.Effort),
 	}

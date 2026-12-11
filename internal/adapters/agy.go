@@ -74,7 +74,7 @@ func (a *Agy) checkRequiredFlags(ctx context.Context, binary string, tier policy
 	if err != nil {
 		return err
 	}
-	required := []string{"--print", "--output-format", "--model", "--effort", "--conversation", "--settings"}
+	required := []string{"--print", "--output-format", "--model", "--effort", "--conversation", "--disable-slash-commands", "--settings"}
 	if tier != policy.ReadOnly {
 		required = append(required, "--mode", "--sandbox")
 	}
@@ -118,6 +118,7 @@ func (a *Agy) BuildCommand(r provider.CommandRequest) (provider.Command, error) 
 	args := []string{
 		r.Binary,
 		"--output-format", "stream-json",
+		"--disable-slash-commands",
 		"--model", r.Model,
 	}
 	if _, suffixed := agyModelEffortSuffix(r.Model); !suffixed {

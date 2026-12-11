@@ -103,6 +103,9 @@ func TestAgyBuildCommand(t *testing.T) {
 	if cmd.StdinFromPrompt {
 		t.Fatal("expected StdinFromPrompt=false for agy")
 	}
+	if !slices.Contains(cmd.Args, "--disable-slash-commands") {
+		t.Fatalf("expected --disable-slash-commands in args: %v", cmd.Args)
+	}
 	if got := cmd.Args[len(cmd.Args)-1]; got != "--print=-leading-dash prompt" {
 		t.Fatalf("last arg = %q, want --print=-leading-dash prompt", got)
 	}
