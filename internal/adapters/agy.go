@@ -41,7 +41,19 @@ func (a *Agy) DefaultAliases() map[string]provider.Alias {
 	}
 }
 
+func agyModelEffortSuffix(model string) (policy.Effort, bool) {
+	for _, eff := range []policy.Effort{effortXHigh, policy.EffortHigh, policy.EffortMedium, policy.EffortLow} {
+		if strings.HasSuffix(model, "-"+string(eff)) {
+			return eff, true
+		}
+	}
+	return "", false
+}
+
 func (a *Agy) Resolve(model string, e policy.Effort) (string, policy.Effort, error) {
+	if suffixEff, ok := agyModelEffortSuffix(model); ok {
+		return model, suffixEff, nil
+	}
 	if e == policy.EffortMax {
 		switch model {
 		case agyModelCarbon, "claude-opus-5-5", "claude-sonnet-5-5":
@@ -107,7 +119,9 @@ func (a *Agy) BuildCommand(r provider.CommandRequest) (provider.Command, error) 
 		r.Binary,
 		"--output-format", "stream-json",
 		"--model", r.Model,
-		"--effort", string(r.Effort),
+	}
+	if _, suffixed := agyModelEffortSuffix(r.Model); !suffixed {
+		args = append(args, "--effort", string(r.Effort))
 	}
 	if r.ProviderSessionID != "" {
 		args = append(args, "--conversation", r.ProviderSessionID)

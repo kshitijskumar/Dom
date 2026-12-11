@@ -53,6 +53,9 @@ func TestAgyAliasesAndResolve(t *testing.T) {
 		{"claude-sonnet-5-5", policy.EffortMax, policy.EffortHigh},
 		{"gemini-custom", policy.EffortLow, policy.EffortLow},
 		{"gemini-custom", policy.EffortMax, effortXHigh},
+		{"gemini-4-carbon-high", policy.EffortMedium, policy.EffortHigh},
+		{"gemini-4-neon-xhigh", policy.EffortLow, effortXHigh},
+		{"claude-opus-5-5-low", policy.EffortHigh, policy.EffortLow},
 	}
 	for _, tc := range resolveCases {
 		m, e, err := a.Resolve(tc.model, tc.in)
@@ -111,6 +114,21 @@ func TestAgyBuildCommand(t *testing.T) {
 		if !slices.Contains(s.Permissions.Deny, d) {
 			t.Errorf("read-only deny missing %q: %v", d, s.Permissions.Deny)
 		}
+	}
+
+	// Effort-suffixed raw model omits --effort so agy never reports a conflict.
+	cmd, err = a.BuildCommand(provider.CommandRequest{
+		Binary:      bin,
+		Model:       "gemini-4-carbon-high",
+		Effort:      policy.EffortHigh,
+		Permissions: policy.ReadOnly,
+		PromptPath:  promptFile,
+	})
+	if err != nil {
+		t.Fatalf("BuildCommand suffixed model: %v", err)
+	}
+	if slices.Contains(cmd.Args, "--effort") {
+		t.Fatalf("suffixed model should omit --effort, got args: %v", cmd.Args)
 	}
 
 	// ReadOnly resume with delegation disabled.
