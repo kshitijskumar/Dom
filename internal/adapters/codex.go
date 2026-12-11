@@ -22,16 +22,16 @@ func NewCodex() *Codex { return &Codex{} }
 func (c *Codex) Name() string { return "codex" }
 
 const (
-	codexModelSol61         = "gpt-6.1-sol"
-	codexModelSol6          = "gpt-6-sol"
-	codexModelLuna6         = "gpt-6-luna"
-	codexModelTerra56       = "gpt-5.6-terra"
-	codexModelAstra6        = "gpt-6-astra"
-	codexModelSol56         = "gpt-5.6-sol"
-	codexModelLuna56        = "gpt-5.6-luna"
-	codexModelDaybreakBlue  = "gpt-daybreak-blue-latest"
-	codexModelDaybreakRed   = "gpt-daybreak-red-latest"
-	codexModelAutoReview    = "codex-auto-review"
+	codexModelSol61        = "gpt-6.1-sol"
+	codexModelSol6         = "gpt-6-sol"
+	codexModelLuna6        = "gpt-6-luna"
+	codexModelTerra56      = "gpt-5.6-terra"
+	codexModelAstra6       = "gpt-6-astra"
+	codexModelSol56        = "gpt-5.6-sol"
+	codexModelLuna56       = "gpt-5.6-luna"
+	codexModelDaybreakBlue = "gpt-daybreak-blue-latest"
+	codexModelDaybreakRed  = "gpt-daybreak-red-latest"
+	codexModelAutoReview   = "codex-auto-review"
 )
 
 func (c *Codex) DefaultAliases() map[string]provider.Alias {
