@@ -35,10 +35,28 @@ func TestAgyAliasesAndResolve(t *testing.T) {
 			t.Errorf("alias %q = %+v (ok=%v), want model %q", k, al, ok, wantModel)
 		}
 	}
-	for _, eff := range []policy.Effort{policy.EffortLow, policy.EffortMedium, policy.EffortHigh, policy.EffortMax} {
-		m, e, err := a.Resolve("gemini-custom", eff)
-		if err != nil || m != "gemini-custom" || e != eff {
-			t.Errorf("Resolve(custom, %q) = (%q, %q, %v)", eff, m, e, err)
+	// Per-model effort clamping for known agy models and passthrough for unknown raw models.
+	resolveCases := []struct {
+		model string
+		in    policy.Effort
+		want  policy.Effort
+	}{
+		{"gemini-4-neon", policy.EffortLow, policy.EffortLow},
+		{"gemini-4-neon", policy.EffortMedium, policy.EffortMedium},
+		{"gemini-4-neon", policy.EffortHigh, policy.EffortHigh},
+		{"gemini-4-neon", policy.EffortMax, agyEffortXHigh},
+		{"gemini-4-hydrogen", policy.EffortMax, agyEffortXHigh},
+		{"gemini-4-carbon", policy.EffortHigh, policy.EffortHigh},
+		{"gemini-4-carbon", policy.EffortMax, policy.EffortHigh},
+		{"claude-opus-5-5", policy.EffortMax, policy.EffortHigh},
+		{"claude-sonnet-5-5", policy.EffortMax, policy.EffortHigh},
+		{"gemini-custom", policy.EffortLow, policy.EffortLow},
+		{"gemini-custom", policy.EffortMax, policy.EffortMax},
+	}
+	for _, tc := range resolveCases {
+		m, e, err := a.Resolve(tc.model, tc.in)
+		if err != nil || m != tc.model || e != tc.want {
+			t.Errorf("Resolve(%q, %q) = (%q, %q, %v), want (%q, %q, nil)", tc.model, tc.in, m, e, err, tc.model, tc.want)
 		}
 	}
 }

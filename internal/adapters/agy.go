@@ -13,7 +13,10 @@ import (
 	"github.com/kshitijskumar/dom/internal/provider"
 )
 
-const agyMaxPromptBytes = 120 << 10 // stay safely below Linux's 128 KiB MAX_ARG_STRLEN
+const (
+	agyMaxPromptBytes = 120 << 10 // stay safely below Linux's 128 KiB MAX_ARG_STRLEN
+	agyEffortXHigh    = policy.Effort("xhigh")
+)
 
 // Agy is the provider.Adapter for Antigravity (agy).
 type Agy struct {
@@ -37,6 +40,14 @@ func (a *Agy) DefaultAliases() map[string]provider.Alias {
 }
 
 func (a *Agy) Resolve(model string, e policy.Effort) (string, policy.Effort, error) {
+	if e == policy.EffortMax {
+		switch model {
+		case "gemini-4-neon", "gemini-4-hydrogen":
+			e = agyEffortXHigh
+		case "gemini-4-carbon", "claude-opus-5-5", "claude-sonnet-5-5":
+			e = policy.EffortHigh
+		}
+	}
 	return model, e, nil
 }
 
