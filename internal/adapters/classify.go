@@ -35,6 +35,7 @@ var (
 		"usage limit",
 		"hit your limit",
 		"you've hit your",
+		"credit balance is too low",
 		"credits balance is too low",
 	}
 )
