@@ -88,18 +88,18 @@ func (c *Claude) BuildCommand(r provider.CommandRequest) (provider.Command, erro
 		if err := c.checkReadOnlyCap(context.Background(), r.Binary); err != nil {
 			return provider.Command{}, err
 		}
-		args = append(args, "--permission-mode", "plan", "--permission-prompts", "none", "--tools", "Read,Glob,Grep")
+		args = append(args, "--permission-mode", "plan", "--permission-prompts", "none", "--tools", "Read,Glob,Grep,WebSearch,WebFetch")
 		if r.AllowDelegation {
-			args = append(args, "--allowedTools", "mcp__dom__*")
+			args = append(args, "--allowedTools", "WebSearch,WebFetch,mcp__dom__*")
 		} else {
-			args = append(args, "--strict-mcp-config", "--disallowedTools", "mcp__dom__*")
+			args = append(args, "--strict-mcp-config", "--allowedTools", "WebSearch,WebFetch", "--disallowedTools", "mcp__dom__*")
 		}
 	case policy.WorkspaceWrite:
 		args = append(args, "--permission-mode", "acceptEdits", "--permission-prompts", "none")
 		if r.AllowDelegation {
-			args = append(args, "--allowedTools", "Read,Glob,Grep,Edit,Write,Bash,mcp__dom__*")
+			args = append(args, "--allowedTools", "Read,Glob,Grep,WebSearch,WebFetch,Edit,Write,Bash,mcp__dom__*")
 		} else {
-			args = append(args, "--allowedTools", "Read,Glob,Grep,Edit,Write,Bash", "--disallowedTools", "mcp__dom__*")
+			args = append(args, "--allowedTools", "Read,Glob,Grep,WebSearch,WebFetch,Edit,Write,Bash", "--disallowedTools", "mcp__dom__*")
 		}
 	case policy.FullAccess:
 		args = append(args, "--dangerously-skip-permissions")

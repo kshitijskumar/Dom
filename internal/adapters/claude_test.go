@@ -54,8 +54,8 @@ func TestClaudeBuildCommand(t *testing.T) {
 		bin, "-p", "--output-format", "stream-json", "--verbose",
 		"--model", "opus", "--effort", "high",
 		"--permission-mode", "plan", "--permission-prompts", "none",
-		"--tools", "Read,Glob,Grep",
-		"--allowedTools", "mcp__dom__*",
+		"--tools", "Read,Glob,Grep,WebSearch,WebFetch",
+		"--allowedTools", "WebSearch,WebFetch,mcp__dom__*",
 	}
 	if !slices.Equal(cmd.Args, wantStart) {
 		t.Fatalf("args:\n got: %v\nwant: %v", cmd.Args, wantStart)
@@ -77,7 +77,7 @@ func TestClaudeBuildCommand(t *testing.T) {
 	if !strings.Contains(joined, "--resume uuid-123") || strings.Contains(joined, "--continue") {
 		t.Fatalf("resume args wrong: %v", cmd.Args)
 	}
-	if !strings.Contains(joined, "--strict-mcp-config --disallowedTools mcp__dom__*") || strings.Contains(joined, "--allowedTools") {
+	if !strings.Contains(joined, "--strict-mcp-config") || !strings.Contains(joined, "--allowedTools WebSearch,WebFetch") || !strings.Contains(joined, "--disallowedTools mcp__dom__*") {
 		t.Fatalf("delegation disabled args wrong: %v", cmd.Args)
 	}
 
@@ -94,7 +94,7 @@ func TestClaudeBuildCommand(t *testing.T) {
 	}
 	joined = strings.Join(cmd.Args, " ")
 	if !strings.Contains(joined, "--permission-mode acceptEdits --permission-prompts none") ||
-		!strings.Contains(joined, "--allowedTools Read,Glob,Grep,Edit,Write,Bash,mcp__dom__*") {
+		!strings.Contains(joined, "--allowedTools Read,Glob,Grep,WebSearch,WebFetch,Edit,Write,Bash,mcp__dom__*") {
 		t.Fatalf("workspace-write allow delegation args: %v", cmd.Args)
 	}
 
@@ -109,7 +109,7 @@ func TestClaudeBuildCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	joined = strings.Join(cmd.Args, " ")
-	if !strings.Contains(joined, "--allowedTools Read,Glob,Grep,Edit,Write,Bash --disallowedTools mcp__dom__*") {
+	if !strings.Contains(joined, "--allowedTools Read,Glob,Grep,WebSearch,WebFetch,Edit,Write,Bash --disallowedTools mcp__dom__*") {
 		t.Fatalf("workspace-write disallow delegation args: %v", cmd.Args)
 	}
 

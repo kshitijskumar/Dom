@@ -103,7 +103,7 @@ func TestAgyBuildCommand(t *testing.T) {
 		t.Fatalf("last arg = %q, want --print=-leading-dash prompt", got)
 	}
 	s := parseSettingsFlag(t, cmd.Args)
-	if !slices.Contains(s.Permissions.Allow, "read_file(*)") || !slices.Contains(s.Permissions.Allow, "mcp(dom/*)") {
+	if !slices.Contains(s.Permissions.Allow, "read_file(*)") || !slices.Contains(s.Permissions.Allow, "read_url(*)") || !slices.Contains(s.Permissions.Allow, "mcp(dom/*)") {
 		t.Fatalf("read-only allow = %v", s.Permissions.Allow)
 	}
 	for _, d := range []string{"write_file(*)", "command(*)", "execute_url(*)", "download_url(*)"} {
@@ -130,7 +130,7 @@ func TestAgyBuildCommand(t *testing.T) {
 		t.Fatalf("resume args wrong: %v", cmd.Args)
 	}
 	s = parseSettingsFlag(t, cmd.Args)
-	if slices.Contains(s.Permissions.Allow, "mcp(dom/*)") || !slices.Contains(s.Permissions.Deny, "mcp(dom/*)") {
+	if slices.Contains(s.Permissions.Allow, "mcp(dom/*)") || !slices.Contains(s.Permissions.Deny, "mcp(*)") {
 		t.Fatalf("read-only disallow delegation settings: %+v", s)
 	}
 
@@ -151,7 +151,7 @@ func TestAgyBuildCommand(t *testing.T) {
 		t.Fatalf("workspace-write flags missing: %v", cmd.Args)
 	}
 	s = parseSettingsFlag(t, cmd.Args)
-	if !slices.Contains(s.Permissions.Allow, "read_file(*)") || !slices.Contains(s.Permissions.Allow, "command(*)") || !slices.Contains(s.Permissions.Allow, "mcp(dom/*)") {
+	if !slices.Contains(s.Permissions.Allow, "read_file(*)") || !slices.Contains(s.Permissions.Allow, "read_url(*)") || !slices.Contains(s.Permissions.Allow, "command(*)") || !slices.Contains(s.Permissions.Allow, "mcp(dom/*)") {
 		t.Fatalf("workspace-write allow = %v", s.Permissions.Allow)
 	}
 
