@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/kshitijskumar/dom/internal/errs"
+	"github.com/kshitijskumar/dom/internal/platform"
 	"github.com/kshitijskumar/dom/internal/policy"
 	"github.com/kshitijskumar/dom/internal/provider"
 )
@@ -237,9 +238,9 @@ func TestAgyBuildCommand(t *testing.T) {
 		t.Fatalf("expected NUL byte error, got %v", err)
 	}
 
-	// Prompt exceeding 120 KiB fails early.
+	// Prompt exceeding platform.MaxArgBytes() fails early.
 	bigFile := filepath.Join(t.TempDir(), "big.txt")
-	if err := os.WriteFile(bigFile, []byte(strings.Repeat("a", agyMaxPromptBytes+1)), 0o600); err != nil {
+	if err := os.WriteFile(bigFile, []byte(strings.Repeat("a", platform.MaxArgBytes()+1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := a.BuildCommand(provider.CommandRequest{

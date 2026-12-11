@@ -9,11 +9,10 @@ import (
 	"strings"
 
 	"github.com/kshitijskumar/dom/internal/errs"
+	"github.com/kshitijskumar/dom/internal/platform"
 	"github.com/kshitijskumar/dom/internal/policy"
 	"github.com/kshitijskumar/dom/internal/provider"
 )
-
-const agyMaxPromptBytes = 120 << 10 // stay safely below Linux's 128 KiB MAX_ARG_STRLEN
 
 // Agy is the provider.Adapter for Antigravity (agy).
 type Agy struct {
@@ -93,8 +92,8 @@ func (a *Agy) BuildCommand(r provider.CommandRequest) (provider.Command, error) 
 	if bytes.IndexByte(promptBytes, 0) >= 0 {
 		return provider.Command{}, fmt.Errorf("agy prompt must not contain NUL bytes")
 	}
-	if len(promptBytes) > agyMaxPromptBytes {
-		return provider.Command{}, fmt.Errorf("agy prompt size %d bytes exceeds maximum argv limit of %d bytes", len(promptBytes), agyMaxPromptBytes)
+	if maxArg := platform.MaxArgBytes(); len(promptBytes) > maxArg {
+		return provider.Command{}, fmt.Errorf("agy prompt size %d bytes exceeds maximum argv limit of %d bytes", len(promptBytes), maxArg)
 	}
 
 	args := []string{
