@@ -347,13 +347,27 @@ func TestRunProbeWaitDelayDoesNotHangOnGrandchildPipe(t *testing.T) {
 }
 
 func TestMissingFlagsTokenBoundaries(t *testing.T) {
-	help := "Usage:\n  --print-timeout <sec>\n  --output-format=json\n  -p, --settings <json>\n"
-	missing := missingFlags(help, "--print", "--output-format", "--settings")
-	if len(missing) != 1 || missing[0] != "--print" {
-		t.Fatalf("missingFlags = %v, want [--print]", missing)
+	help := strings.Join([]string{
+		"Usage:",
+		"  --print-timeout <sec>",
+		"  --output-format=json",
+		"  -p, --settings <json>",
+		"      --skip-git-repo-check",
+		"  --restricted                          Restricts tools using --tools",
+		"                                        and --strict-mcp-config in prose",
+	}, "\n")
+	missing := missingFlags(help, "--print", "--output-format", "--settings", "--skip-git-repo-check", "--tools", "--strict-mcp-config")
+	wantMissing := []string{"--print", "--tools", "--strict-mcp-config"}
+	if len(missing) != len(wantMissing) {
+		t.Fatalf("missingFlags = %v, want %v", missing, wantMissing)
 	}
-	helpWithPrint := help + "  --print <prompt>\n"
-	if got := missingFlags(helpWithPrint, "--print", "--output-format", "--settings"); len(got) != 0 {
-		t.Fatalf("missingFlags with --print = %v, want empty", got)
+	for i := range wantMissing {
+		if missing[i] != wantMissing[i] {
+			t.Fatalf("missingFlags = %v, want %v", missing, wantMissing)
+		}
+	}
+	helpWithAll := help + "\n  --print <prompt>\n  --tools <list>\n  --strict-mcp-config\n"
+	if got := missingFlags(helpWithAll, "--print", "--output-format", "--settings", "--skip-git-repo-check", "--tools", "--strict-mcp-config"); len(got) != 0 {
+		t.Fatalf("missingFlags with all flags = %v, want empty", got)
 	}
 }

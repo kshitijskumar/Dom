@@ -81,34 +81,31 @@ func missingFlags(helpText string, required ...string) []string {
 }
 
 func hasFlagToken(helpText, flag string) bool {
-	offset := 0
-	for {
-		idx := strings.Index(helpText[offset:], flag)
-		if idx < 0 {
-			return false
+	for _, line := range strings.Split(helpText, "\n") {
+		line = strings.TrimRight(line, "\r")
+		indent := 0
+		for indent < len(line) && line[indent] == ' ' {
+			indent++
 		}
-		start := offset + idx
-		end := start + len(flag)
-		beforeOK := start == 0 || isFlagLeadingBoundary(helpText[start-1])
-		afterOK := end == len(helpText) || isFlagTrailingBoundary(helpText[end])
-		if beforeOK && afterOK {
-			return true
+		if indent > 8 {
+			continue
 		}
-		offset = start + len(flag)
-	}
-}
-
-func isFlagLeadingBoundary(b byte) bool {
-	switch b {
-	case ' ', '\t', '\n', '\r', '(', '[', ',':
-		return true
+		rest := line[indent:]
+		if len(rest) >= 4 && rest[0] == '-' && rest[1] != '-' && rest[2] == ',' && rest[3] == ' ' {
+			rest = strings.TrimLeft(rest[4:], " ")
+		}
+		if strings.HasPrefix(rest, flag) {
+			if len(rest) == len(flag) || isFlagTrailingBoundary(rest[len(flag)]) {
+				return true
+			}
+		}
 	}
 	return false
 }
 
 func isFlagTrailingBoundary(b byte) bool {
 	switch b {
-	case ' ', '\t', '\n', '\r', ',', '=', ')', ']':
+	case ' ', '\t', ',', '=', ')', ']':
 		return true
 	}
 	return false

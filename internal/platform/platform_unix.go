@@ -1,9 +1,11 @@
 //go:build darwin || linux
 
 // Package platform isolates the operating-system specific mechanisms the
-// engine relies on: user directories, detached process creation, process
-// group signalling and advisory file locks. A future platform_windows.go
-// supplies the same set of functions.
+// engine and adapters rely on: user directories, detached process creation,
+// process group signalling, advisory file locks, binary discovery
+// (BinarySearchDirs, ExecutableCandidates, IsExecutable), and single-argument
+// size limits (MaxArgBytes). A future platform_windows.go supplies the same
+// set of functions.
 package platform
 
 import (

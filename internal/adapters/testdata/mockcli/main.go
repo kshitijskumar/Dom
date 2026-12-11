@@ -148,7 +148,10 @@ func handleHelp(provider, subcommand string) int {
 			kept = append(kept, f)
 		}
 	}
-	fmt.Println("Usage:", provider, strings.Join(kept, " "))
+	fmt.Println("Usage:", provider)
+	for _, f := range kept {
+		fmt.Println("  " + f)
+	}
 	return 0
 }
 
