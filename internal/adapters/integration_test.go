@@ -322,12 +322,26 @@ func TestIntegrationFailureClassificationAndErrorDetail(t *testing.T) {
 		runCase(t, "agy", mockScenario{Mode: "broken_resume"}, errs.ReasonCLIError, "")
 		runCase(t, "claude", mockScenario{Mode: "exit0_error", ErrorText: "No conversation found with session ID: x"}, errs.ReasonCLIError, "")
 	})
-	t.Run("claude_prefers_error_detail_over_stderr_noise", func(t *testing.T) {
-		runCase(t, "opus", mockScenario{
-			Mode:        "stderr_and_error_detail",
-			StderrNoise: "unrelated stderr noise",
-			ErrorText:   "structured claude failure",
-		}, errs.ReasonCLIError, "structured claude failure")
+	t.Run("claude_preserves_stderr_and_error_detail", func(t *testing.T) {
+		res, err := env.eng.StartSession(context.Background(), engine.StartRequest{
+			Prompt: mockScenario{
+				Mode:        "stderr_and_error_detail",
+				StderrNoise: "stderr crash cause",
+				ErrorText:   "structured claude failure",
+			}.JSON(),
+			Cwd:   env.cwd,
+			Model: "opus",
+		})
+		if err != nil {
+			t.Fatalf("StartSession: %v", err)
+		}
+		w := waitDone(t, env.eng, res.Session.ID, res.Turn.TurnID)
+		if w.Turn.Status != store.StatusFailed || w.Turn.FailureReason != errs.ReasonCLIError {
+			t.Fatalf("got (%s, %s), want (failed, cli_error)", w.Turn.Status, w.Turn.FailureReason)
+		}
+		if !strings.Contains(w.Turn.FailureDetail, "stderr crash cause") || !strings.Contains(w.Turn.FailureDetail, "structured claude failure") {
+			t.Fatalf("FailureDetail = %q, want both stderr and ErrorDetail", w.Turn.FailureDetail)
+		}
 	})
 	t.Run("codex_broken_resume", func(t *testing.T) {
 		// Turn 1 succeeds to capture thread ID.

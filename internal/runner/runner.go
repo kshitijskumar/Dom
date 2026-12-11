@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -286,11 +287,15 @@ loop:
 		return r.finish(store.StatusCompleted, "", "")
 	}
 	reason := classify()
-	detailBytes := tail
+	detail := string(tail)
 	if res.ErrorDetail != "" {
-		detailBytes = []byte(res.ErrorDetail)
+		if detail == "" {
+			detail = res.ErrorDetail
+		} else if !strings.Contains(detail, res.ErrorDetail) {
+			detail = detail + "\n" + res.ErrorDetail
+		}
 	}
-	detailBytes = lastN(detailBytes, failureDetailMax)
+	detailBytes := lastN([]byte(detail), failureDetailMax)
 	return r.finish(store.StatusFailed, reason, fmt.Sprintf("exit code %d: %s", code, detailBytes))
 }
 
