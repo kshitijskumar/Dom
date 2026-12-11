@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -139,15 +140,7 @@ func NewEnv(t testing.TB, mut ...func(*Options)) *Env {
 	}
 	bin := BuildDomtest(t)
 	root, cwd := IsolateXDG(t)
-	cfgDir := filepath.Join(root, "config", "dom")
-	if err := os.MkdirAll(cfgDir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	cfg := o.ConfigExtra + "\n[providers.fake]\nbinary = " + quote(bin) + "\n"
-	cfgPath := filepath.Join(cfgDir, "config.toml")
-	if err := os.WriteFile(cfgPath, []byte(cfg), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	cfgPath := WriteProviderConfig(t, root, o.ConfigExtra, map[string]string{"fake": bin})
 	e := &Env{T: t, Domtest: bin, Config: cfgPath, Data: filepath.Join(root, "data", "dom"), Cwd: cwd,
 		Adapter: &fakeprovider.Adapter{RefuseFullAccess: o.RefuseFullAccess}}
 	e.Engine = e.NewEngine(o)
@@ -162,6 +155,35 @@ func NewEnv(t testing.TB, mut ...func(*Options)) *Env {
 		}
 	})
 	return e
+}
+
+// WriteProviderConfig writes <root>/config/dom/config.toml with extra header
+// lines followed by [providers.<name>] binary entries.
+func WriteProviderConfig(t testing.TB, root, extra string, binaries map[string]string) string {
+	t.Helper()
+	cfgDir := filepath.Join(root, "config", "dom")
+	if err := os.MkdirAll(cfgDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	if extra != "" {
+		b.WriteString(extra)
+		b.WriteString("\n")
+	}
+	names := make([]string, 0, len(binaries))
+	for name := range binaries {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		b.WriteString("[providers." + name + "]\n")
+		b.WriteString("binary = " + quote(binaries[name]) + "\n")
+	}
+	cfgPath := filepath.Join(cfgDir, "config.toml")
+	if err := os.WriteFile(cfgPath, []byte(b.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return cfgPath
 }
 
 func quote(s string) string { return `"` + strings.ReplaceAll(s, `\`, `\\`) + `"` }

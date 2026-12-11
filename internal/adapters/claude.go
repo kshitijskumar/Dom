@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/kshitijskumar/dom/internal/errs"
@@ -34,8 +36,15 @@ func (c *Claude) Resolve(model string, e policy.Effort) (string, policy.Effort, 
 	return model, e, nil
 }
 
+func claudeExtraDirs() []string {
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		return []string{filepath.Join(home, ".claude", "local")}
+	}
+	return nil
+}
+
 func (c *Claude) FindBinary(override string) (string, error) {
-	return findBinary("claude", override)
+	return findBinary("claude", override, claudeExtraDirs()...)
 }
 
 const claudeDomMCPPattern = "mcp__dom__*"
@@ -64,8 +73,8 @@ func (c *Claude) checkRequiredFlags(ctx context.Context, binary string, tier pol
 }
 
 func (c *Claude) CheckReady(ctx context.Context, binary string) error {
-	stdout, err := checkReadyAuth(ctx, "claude", binary, "claude auth login", func(ctx context.Context, bin string) error {
-		return c.checkRequiredFlags(ctx, bin, policy.TierUnset)
+	stdout, err := checkReadyAuth(ctx, "claude", binary, "claude auth login", c.FindBinary, func(ctx context.Context, bin string) error {
+		return c.checkRequiredFlags(ctx, bin, probeAllTiers)
 	}, "auth", "status")
 	if err != nil {
 		return err

@@ -7,8 +7,12 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/kshitijskumar/dom/internal/policy"
 	"github.com/kshitijskumar/dom/internal/provider"
 )
+
+// probeAllTiers asks checkRequiredFlags to verify the union of flags across all tiers.
+const probeAllTiers = policy.Tier(-1)
 
 type capKey struct {
 	path    string

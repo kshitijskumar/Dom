@@ -85,8 +85,8 @@ func (a *Agy) checkRequiredFlags(ctx context.Context, binary string, tier policy
 }
 
 func (a *Agy) CheckReady(ctx context.Context, binary string) error {
-	_, err := checkReadyAuth(ctx, "agy", binary, "agy login", func(ctx context.Context, bin string) error {
-		return a.checkRequiredFlags(ctx, bin, policy.TierUnset)
+	_, err := checkReadyAuth(ctx, "agy", binary, "agy login", a.FindBinary, func(ctx context.Context, bin string) error {
+		return a.checkRequiredFlags(ctx, bin, probeAllTiers)
 	}, "login", "--status")
 	return err
 }

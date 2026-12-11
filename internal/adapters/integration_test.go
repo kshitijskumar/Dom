@@ -59,21 +59,7 @@ func newIntegrationEnv(t *testing.T, extraConfig string) *integrationEnv {
 		"agy":    copyMockAs(t, "agy"),
 		"codex":  copyMockAs(t, "codex"),
 	}
-
-	cfgDir := filepath.Join(root, "config", "dom")
-	if err := os.MkdirAll(cfgDir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	var cfg strings.Builder
-	cfg.WriteString(extraConfig)
-	cfg.WriteString("\n")
-	for _, name := range []string{"claude", "agy", "codex"} {
-		cfg.WriteString("[providers." + name + "]\n")
-		cfg.WriteString("binary = " + jsonQuote(bins[name]) + "\n")
-	}
-	if err := os.WriteFile(filepath.Join(cfgDir, "config.toml"), []byte(cfg.String()), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testutil.WriteProviderConfig(t, root, extraConfig, bins)
 
 	eng, err := engine.Open(engine.Options{
 		Registry:     DefaultRegistry(),
@@ -85,11 +71,6 @@ func newIntegrationEnv(t *testing.T, extraConfig string) *integrationEnv {
 		t.Fatalf("engine.Open: %v", err)
 	}
 	return &integrationEnv{eng: eng, cwd: cwd, bins: bins}
-}
-
-func jsonQuote(s string) string {
-	b, _ := json.Marshal(s)
-	return string(b)
 }
 
 func waitDone(t *testing.T, eng *engine.Engine, sid, tid string) engine.WaitResult {

@@ -152,7 +152,6 @@ func BinarySearchDirs() []string {
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
 		dirs = append(dirs,
 			filepath.Join(home, ".local", "bin"),
-			filepath.Join(home, ".claude", "local"),
 			filepath.Join(home, ".npm-global", "bin"),
 			filepath.Join(home, ".nvm", "current", "bin"),
 		)

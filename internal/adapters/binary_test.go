@@ -274,7 +274,7 @@ func TestCapabilityCacheHitInvalidateAndNoCacheOnError(t *testing.T) {
 	if err := c2.checkRequiredFlags(context.Background(), binNoSettings, policy.WorkspaceWrite); err == nil {
 		t.Fatal("WorkspaceWrite without --settings should fail despite cached ReadOnly success")
 	}
-	if err := c2.checkRequiredFlags(context.Background(), binNoSettings, policy.TierUnset); err == nil {
+	if err := c2.checkRequiredFlags(context.Background(), binNoSettings, probeAllTiers); err == nil {
 		t.Fatal("CheckReady union without --settings should fail")
 	}
 	b2, err := os.ReadFile(countFile2)

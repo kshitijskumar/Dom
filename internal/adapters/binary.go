@@ -21,7 +21,7 @@ var defaultProbeTimeout = 5 * time.Second
 // findBinary resolves a provider CLI executable with strict precedence:
 // explicit config override (fail-fast if invalid), PATH lookup, then fallback
 // install directories.
-func findBinary(name, override string) (string, error) {
+func findBinary(name, override string, extraDirs ...string) (string, error) {
 	if override != "" {
 		if !platform.IsExecutable(override) {
 			return "", fmt.Errorf("configured %s binary %q is not an executable file (check [providers.%s] binary in config)", name, override, name)
@@ -35,7 +35,7 @@ func findBinary(name, override string) (string, error) {
 	if p, err := exec.LookPath(name); err == nil {
 		return p, nil
 	}
-	dirs := platform.BinarySearchDirs()
+	dirs := append(platform.BinarySearchDirs(), extraDirs...)
 	for _, dir := range dirs {
 		for _, candidate := range platform.ExecutableCandidates(dir, name) {
 			if platform.IsExecutable(candidate) {
@@ -75,8 +75,8 @@ func runProbe(ctx context.Context, binary string, args ...string) (stdout, stder
 	return outBuf.Bytes(), errBuf.Bytes(), -1, err
 }
 
-func checkReadyAuth(ctx context.Context, name, override, loginHint string, checkCap func(context.Context, string) error, authArgs ...string) ([]byte, error) {
-	bin, err := findBinary(name, override)
+func checkReadyAuth(ctx context.Context, name, override, loginHint string, findBin func(string) (string, error), checkCap func(context.Context, string) error, authArgs ...string) ([]byte, error) {
+	bin, err := findBin(override)
 	if err != nil {
 		return nil, err
 	}

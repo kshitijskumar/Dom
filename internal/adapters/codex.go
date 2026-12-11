@@ -84,7 +84,7 @@ func (c *Codex) checkRequiredFlags(ctx context.Context, binary string, tier poli
 	}
 	execRequired := []string{"--sandbox", "--json", "--skip-git-repo-check", "--model", "--config"}
 	resumeRequired := []string{"--json", "--skip-git-repo-check", "--model", "--config"}
-	if tier == policy.ReadOnly || tier == policy.TierUnset {
+	if tier == policy.ReadOnly || tier == probeAllTiers {
 		execRequired = append(execRequired, "--ignore-rules")
 		resumeRequired = append(resumeRequired, "--ignore-rules")
 	}
@@ -98,8 +98,8 @@ func (c *Codex) checkRequiredFlags(ctx context.Context, binary string, tier poli
 }
 
 func (c *Codex) CheckReady(ctx context.Context, binary string) error {
-	_, err := checkReadyAuth(ctx, "codex", binary, "codex login", func(ctx context.Context, bin string) error {
-		return c.checkRequiredFlags(ctx, bin, policy.TierUnset)
+	_, err := checkReadyAuth(ctx, "codex", binary, "codex login", c.FindBinary, func(ctx context.Context, bin string) error {
+		return c.checkRequiredFlags(ctx, bin, probeAllTiers)
 	}, "login", "status")
 	return err
 }
