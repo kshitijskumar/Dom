@@ -95,7 +95,7 @@ func TestClaudeBuildCommand(t *testing.T) {
 	joined = strings.Join(cmd.Args, " ")
 	if !strings.Contains(joined, "--permission-mode acceptEdits --permission-prompts none") ||
 		!strings.Contains(joined, `--settings {"sandbox":{"enabled":true,"autoAllowBashIfSandboxed":true,"allowUnsandboxedCommands":false}}`) ||
-		!strings.Contains(joined, "--allowedTools Read,Glob,Grep,WebSearch,WebFetch,Edit,Write,Bash,mcp__dom__*") {
+		!strings.Contains(joined, "--allowedTools Read,Glob,Grep,WebSearch,WebFetch,Bash,mcp__dom__*") {
 		t.Fatalf("workspace-write allow delegation args: %v", cmd.Args)
 	}
 
@@ -110,7 +110,7 @@ func TestClaudeBuildCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	joined = strings.Join(cmd.Args, " ")
-	if !strings.Contains(joined, "--allowedTools Read,Glob,Grep,WebSearch,WebFetch,Edit,Write,Bash --disallowedTools mcp__dom__*") {
+	if !strings.Contains(joined, "--allowedTools Read,Glob,Grep,WebSearch,WebFetch,Bash --disallowedTools mcp__dom__*") {
 		t.Fatalf("workspace-write disallow delegation args: %v", cmd.Args)
 	}
 

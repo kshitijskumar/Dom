@@ -110,7 +110,7 @@ func (c *Claude) BuildCommand(r provider.CommandRequest) (provider.Command, erro
 	case policy.WorkspaceWrite:
 		args = append(args, "--permission-mode", "acceptEdits", "--permission-prompts", "none",
 			"--settings", `{"sandbox":{"enabled":true,"autoAllowBashIfSandboxed":true,"allowUnsandboxedCommands":false}}`)
-		allowed = []string{"Read", "Glob", "Grep", "WebSearch", "WebFetch", "Edit", "Write", "Bash"}
+		allowed = []string{"Read", "Glob", "Grep", "WebSearch", "WebFetch", "Bash"}
 	case policy.FullAccess:
 		args = append(args, "--dangerously-skip-permissions")
 	default:
