@@ -271,8 +271,5 @@ func (p *agyParser) Result() provider.Result {
 }
 
 func (p *agyParser) CheckResume(prevID string) error {
-	if p.conversationID == "" || p.conversationID == prevID {
-		return nil
-	}
-	return fmt.Errorf("expected agy conversation %q, got %q", prevID, p.conversationID)
+	return checkSameID("agy conversation", prevID, p.conversationID)
 }

@@ -16,6 +16,8 @@ type Codex struct {
 	capCache capabilityCache
 }
 
+const codexEffortXHigh = policy.Effort("xhigh")
+
 // NewCodex returns a new Codex CLI provider adapter.
 func NewCodex() *Codex { return &Codex{} }
 
@@ -37,7 +39,7 @@ func (c *Codex) DefaultAliases() map[string]provider.Alias {
 
 func (c *Codex) Resolve(model string, e policy.Effort) (string, policy.Effort, error) {
 	if e == policy.EffortMax {
-		e = policy.Effort("xhigh")
+		e = codexEffortXHigh
 	}
 	return model, e, nil
 }
@@ -97,33 +99,15 @@ func (c *Codex) BuildCommand(r provider.CommandRequest) (provider.Command, error
 	}
 
 	effortKV := fmt.Sprintf("model_reasoning_effort=%q", string(r.Effort))
-	var args []string
+	args := []string{r.Binary, "-a", "never", "exec"}
+	if r.ProviderSessionID != "" {
+		args = append(args, "resume")
+	}
+	args = append(args, "--json", "--skip-git-repo-check", "-m", r.Model, "-c", effortKV)
 	if r.ProviderSessionID == "" {
-		args = []string{
-			r.Binary,
-			"-a", "never",
-			"exec",
-			"--json",
-			"--skip-git-repo-check",
-			"-m", r.Model,
-			"-c", effortKV,
-			"--sandbox", sandboxMode,
-			"-",
-		}
+		args = append(args, "--sandbox", sandboxMode, "-")
 	} else {
-		args = []string{
-			r.Binary,
-			"-a", "never",
-			"exec",
-			"resume",
-			"--json",
-			"--skip-git-repo-check",
-			"-m", r.Model,
-			"-c", effortKV,
-			"-c", fmt.Sprintf("sandbox_mode=%q", sandboxMode),
-			r.ProviderSessionID,
-			"-",
-		}
+		args = append(args, "-c", fmt.Sprintf("sandbox_mode=%q", sandboxMode), r.ProviderSessionID, "-")
 	}
 	return provider.Command{Args: args, StdinFromPrompt: true}, nil
 }
@@ -247,8 +231,5 @@ func (p *codexParser) Result() provider.Result {
 }
 
 func (p *codexParser) CheckResume(prevID string) error {
-	if p.threadID == "" || p.threadID == prevID {
-		return nil
-	}
-	return fmt.Errorf("expected codex thread %q, got %q", prevID, p.threadID)
+	return checkSameID("codex thread", prevID, p.threadID)
 }

@@ -234,8 +234,5 @@ func (p *claudeParser) Result() provider.Result {
 }
 
 func (p *claudeParser) CheckResume(prevID string) error {
-	if p.sessionID == "" || p.sessionID == prevID {
-		return nil
-	}
-	return fmt.Errorf("expected claude session %q, got %q", prevID, p.sessionID)
+	return checkSameID("claude session", prevID, p.sessionID)
 }

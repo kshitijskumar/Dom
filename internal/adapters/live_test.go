@@ -4,9 +4,6 @@ package adapters
 
 import (
 	"context"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -17,24 +14,7 @@ import (
 
 func TestLiveAdaptersReadOnlyStartAndResume(t *testing.T) {
 	domBin := buildDomBinary(t)
-	root := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(root, "config"))
-	t.Setenv("XDG_DATA_HOME", filepath.Join(root, "data"))
-	for _, kv := range os.Environ() {
-		if k, _, _ := strings.Cut(kv, "="); strings.HasPrefix(k, "DOM_") {
-			t.Setenv(k, "")
-			os.Unsetenv(k)
-		}
-	}
-
-	workDir := filepath.Join(root, "work")
-	if err := os.MkdirAll(workDir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	cwd, err := filepath.EvalSymlinks(workDir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	_, cwd := setupIsolatedTestEnv(t)
 
 	reg := DefaultRegistry()
 	eng, err := engine.Open(engine.Options{

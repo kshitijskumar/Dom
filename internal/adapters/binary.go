@@ -187,6 +187,13 @@ func combineFailureText(stderrTail []byte, r provider.Result) string {
 	return strings.ToLower(string(stderrTail) + "\n" + r.ErrorDetail)
 }
 
+func checkSameID(kind, prevID, gotID string) error {
+	if gotID == "" || gotID == prevID {
+		return nil
+	}
+	return fmt.Errorf("expected %s %q, got %q", kind, prevID, gotID)
+}
+
 func probeMissingFlags(ctx context.Context, label, binary string, probeArgs []string, required ...string) ([]string, error) {
 	stdout, stderr, code, err := runProbe(ctx, binary, probeArgs...)
 	if err != nil || code != 0 {
