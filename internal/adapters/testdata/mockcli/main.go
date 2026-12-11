@@ -141,9 +141,9 @@ func handleHelp(provider, subcommand string) int {
 	case "codex":
 		switch subcommand {
 		case "exec":
-			flags = []string{"--sandbox", "--json", "--skip-git-repo-check", "--model"}
+			flags = []string{"--sandbox", "--json", "--skip-git-repo-check", "--model", "--config", "--ignore-rules"}
 		case "exec-resume":
-			flags = []string{"--json", "--skip-git-repo-check", "--model"}
+			flags = []string{"--json", "--skip-git-repo-check", "--model", "--config", "--ignore-rules"}
 		default:
 			flags = []string{"--ask-for-approval"}
 		}

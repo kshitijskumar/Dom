@@ -286,6 +286,29 @@ func TestAgyReadOnlyFailClosed(t *testing.T) {
 	if !errors.Is(err, provider.ErrTierUnsupported) {
 		t.Fatalf("WorkspaceWrite got %v, want ErrTierUnsupported", err)
 	}
+
+	// ReadOnly does not require --mode/--sandbox; WorkspaceWrite does.
+	binNoSandbox := copyMockAs(t, "agy")
+	t.Setenv("MOCKCLI_HELP_OMIT", "--mode,--sandbox")
+	a2 := NewAgy()
+	if _, err := a2.BuildCommand(provider.CommandRequest{
+		Binary:      binNoSandbox,
+		Model:       "gemini-4-neon",
+		Effort:      policy.EffortMedium,
+		Permissions: policy.ReadOnly,
+		PromptPath:  promptFile,
+	}); err != nil {
+		t.Fatalf("ReadOnly without --mode/--sandbox should succeed, got: %v", err)
+	}
+	if _, err := a2.BuildCommand(provider.CommandRequest{
+		Binary:      binNoSandbox,
+		Model:       "gemini-4-neon",
+		Effort:      policy.EffortMedium,
+		Permissions: policy.WorkspaceWrite,
+		PromptPath:  promptFile,
+	}); !errors.Is(err, provider.ErrTierUnsupported) {
+		t.Fatalf("WorkspaceWrite without --mode/--sandbox got %v, want ErrTierUnsupported", err)
+	}
 }
 
 func TestAgyCheckReady(t *testing.T) {

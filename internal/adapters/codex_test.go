@@ -67,10 +67,10 @@ func TestCodexBuildCommand(t *testing.T) {
 	bin := copyMockAs(t, "codex")
 	c := NewCodex()
 
-	// Start read-only.
+	// Start read-only (includes --ignore-rules).
 	cmd, err := c.BuildCommand(provider.CommandRequest{
 		Binary:          bin,
-		Model:           "gpt-6.2-sol",
+		Model:           "gpt-6.1-sol",
 		Effort:          effortXHigh,
 		Permissions:     policy.ReadOnly,
 		AllowDelegation: true, // ignored for leaf node
@@ -82,8 +82,8 @@ func TestCodexBuildCommand(t *testing.T) {
 		t.Fatal("expected StdinFromPrompt=true")
 	}
 	wantStart := []string{
-		bin, "-a", "never", "exec", "--json", "--skip-git-repo-check",
-		"-m", "gpt-6.2-sol",
+		bin, "-a", "never", "exec", "--json", "--skip-git-repo-check", "--ignore-rules",
+		"-m", "gpt-6.1-sol",
 		"-c", `model_reasoning_effort="xhigh"`,
 		"--sandbox", "read-only",
 		"-",
@@ -92,10 +92,33 @@ func TestCodexBuildCommand(t *testing.T) {
 		t.Fatalf("start args:\n got: %v\nwant: %v", cmd.Args, wantStart)
 	}
 
-	// Resume workspace-write (never --last, uses -c sandbox_mode="workspace-write").
+	// Resume read-only (includes --ignore-rules, never --last).
 	cmd, err = c.BuildCommand(provider.CommandRequest{
 		Binary:            bin,
-		Model:             "gpt-6.2-sol",
+		Model:             "gpt-6.1-sol",
+		Effort:            policy.EffortHigh,
+		Permissions:       policy.ReadOnly,
+		ProviderSessionID: "thread-ro",
+	})
+	if err != nil {
+		t.Fatalf("BuildCommand read-only resume: %v", err)
+	}
+	wantROResume := []string{
+		bin, "-a", "never", "exec", "resume", "--json", "--skip-git-repo-check", "--ignore-rules",
+		"-m", "gpt-6.1-sol",
+		"-c", `model_reasoning_effort="high"`,
+		"-c", `sandbox_mode="read-only"`,
+		"thread-ro",
+		"-",
+	}
+	if !slices.Equal(cmd.Args, wantROResume) {
+		t.Fatalf("read-only resume args:\n got: %v\nwant: %v", cmd.Args, wantROResume)
+	}
+
+	// Resume workspace-write (no --ignore-rules, never --last, uses -c sandbox_mode="workspace-write").
+	cmd, err = c.BuildCommand(provider.CommandRequest{
+		Binary:            bin,
+		Model:             "gpt-6.1-sol",
 		Effort:            policy.EffortMedium,
 		Permissions:       policy.WorkspaceWrite,
 		ProviderSessionID: "thread-xyz",
@@ -106,7 +129,7 @@ func TestCodexBuildCommand(t *testing.T) {
 	}
 	wantResume := []string{
 		bin, "-a", "never", "exec", "resume", "--json", "--skip-git-repo-check",
-		"-m", "gpt-6.2-sol",
+		"-m", "gpt-6.1-sol",
 		"-c", `model_reasoning_effort="medium"`,
 		"-c", `sandbox_mode="workspace-write"`,
 		"thread-xyz",
@@ -135,32 +158,52 @@ func TestCodexBuildCommand(t *testing.T) {
 }
 
 func TestCodexReadOnlyFailClosed(t *testing.T) {
-	for _, omit := range []string{"--sandbox", "--skip-git-repo-check", "--model"} {
-		t.Run("omit_"+omit, func(t *testing.T) {
+	cases := []struct {
+		omit   string
+		wantRO bool
+		wantWW bool
+	}{
+		{omit: "--sandbox", wantRO: true, wantWW: true},
+		{omit: "--skip-git-repo-check", wantRO: true, wantWW: true},
+		{omit: "--model", wantRO: true, wantWW: true},
+		{omit: "--config", wantRO: true, wantWW: true},
+		{omit: "--ignore-rules", wantRO: true, wantWW: false},
+	}
+	for _, tc := range cases {
+		t.Run("omit_"+tc.omit, func(t *testing.T) {
 			bin := copyMockAs(t, "codex")
-			t.Setenv("MOCKCLI_HELP_OMIT", omit)
+			t.Setenv("MOCKCLI_HELP_OMIT", tc.omit)
 			c := NewCodex()
-			_, err := c.BuildCommand(provider.CommandRequest{
+
+			_, roErr := c.BuildCommand(provider.CommandRequest{
 				Binary:      bin,
-				Model:       "gpt-6.2-sol",
+				Model:       "gpt-6.1-sol",
 				Effort:      policy.EffortMedium,
 				Permissions: policy.ReadOnly,
 			})
-			if !errors.Is(err, provider.ErrTierUnsupported) {
-				t.Fatalf("got %v, want ErrTierUnsupported", err)
+			if tc.wantRO {
+				if !errors.Is(roErr, provider.ErrTierUnsupported) {
+					t.Fatalf("ReadOnly got %v, want ErrTierUnsupported", roErr)
+				}
+				if !strings.Contains(roErr.Error(), tc.omit) {
+					t.Errorf("ReadOnly error %q missing flag name %q", roErr, tc.omit)
+				}
+			} else if roErr != nil {
+				t.Fatalf("ReadOnly unexpectedly failed: %v", roErr)
 			}
-			if !strings.Contains(err.Error(), omit) {
-				t.Errorf("error %q missing flag name %q", err, omit)
-			}
-			// WorkspaceWrite also fails closed when required flags are missing.
-			_, err = c.BuildCommand(provider.CommandRequest{
+
+			_, wwErr := c.BuildCommand(provider.CommandRequest{
 				Binary:      bin,
 				Model:       "gpt-6.1-sol",
 				Effort:      policy.EffortMedium,
 				Permissions: policy.WorkspaceWrite,
 			})
-			if !errors.Is(err, provider.ErrTierUnsupported) {
-				t.Fatalf("WorkspaceWrite got %v, want ErrTierUnsupported", err)
+			if tc.wantWW {
+				if !errors.Is(wwErr, provider.ErrTierUnsupported) {
+					t.Fatalf("WorkspaceWrite got %v, want ErrTierUnsupported", wwErr)
+				}
+			} else if wwErr != nil {
+				t.Fatalf("WorkspaceWrite unexpectedly failed when omitting %s: %v", tc.omit, wwErr)
 			}
 		})
 	}

@@ -57,23 +57,25 @@ func (a *Agy) FindBinary(override string) (string, error) {
 	return findBinary("agy", override)
 }
 
-func (a *Agy) checkRequiredFlags(ctx context.Context, binary string) error {
-	missing, err := a.capCache.check(ctx, binary, func(ctx context.Context, bin string) ([]string, error) {
-		return probeMissingFlags(ctx, "agy --help", bin, []string{"--help"},
-			"--print", "--output-format", "--model", "--effort", "--conversation",
-			"--mode", "--sandbox", "--settings")
-	})
+func (a *Agy) checkRequiredFlags(ctx context.Context, binary string, tier policy.Tier) error {
+	helpText, err := a.capCache.helpText(ctx, "agy --help", binary, "--help")
 	if err != nil {
 		return err
 	}
-	if len(missing) > 0 {
-		return errMissingFlags("agy", binary, "upgrade Antigravity CLI (`agy update`)", missing)
+	required := []string{"--print", "--output-format", "--model", "--effort", "--conversation", "--settings"}
+	if tier != policy.ReadOnly {
+		required = append(required, "--mode", "--sandbox")
+	}
+	if missing := missingFlags(helpText, required...); len(missing) > 0 {
+		return errUnsupportedFlags("agy", binary, missing, "upgrade Antigravity CLI (`agy update`)")
 	}
 	return nil
 }
 
 func (a *Agy) CheckReady(ctx context.Context, binary string) error {
-	_, err := checkReadyAuth(ctx, "agy", binary, "agy login", a.checkRequiredFlags, "login", "--status")
+	_, err := checkReadyAuth(ctx, "agy", binary, "agy login", func(ctx context.Context, bin string) error {
+		return a.checkRequiredFlags(ctx, bin, policy.TierUnset)
+	}, "login", "--status")
 	return err
 }
 
@@ -111,18 +113,17 @@ func (a *Agy) BuildCommand(r provider.CommandRequest) (provider.Command, error) 
 		args = append(args, "--conversation", r.ProviderSessionID)
 	}
 
+	if r.Permissions == policy.ReadOnly || r.Permissions == policy.WorkspaceWrite {
+		if err := a.checkRequiredFlags(context.Background(), r.Binary, r.Permissions); err != nil {
+			return provider.Command{}, err
+		}
+	}
 	var perms agyPermissions
 	switch r.Permissions {
 	case policy.ReadOnly:
-		if err := a.checkRequiredFlags(context.Background(), r.Binary); err != nil {
-			return provider.Command{}, err
-		}
 		perms.Allow = []string{"read_file(*)", "read_url(*)"}
 		perms.Deny = []string{"write_file(*)", "command(*)", "execute_url(*)", "download_url(*)"}
 	case policy.WorkspaceWrite:
-		if err := a.checkRequiredFlags(context.Background(), r.Binary); err != nil {
-			return provider.Command{}, err
-		}
 		perms.Allow = []string{"read_file(*)", "read_url(*)", "command(*)"}
 		args = append(args, "--mode", "accept-edits", "--sandbox")
 	case policy.FullAccess:

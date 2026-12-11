@@ -40,23 +40,33 @@ func (c *Claude) FindBinary(override string) (string, error) {
 
 const claudeDomMCPPattern = "mcp__dom__*"
 
-func (c *Claude) checkRequiredFlags(ctx context.Context, binary string) error {
-	missing, err := c.capCache.check(ctx, binary, func(ctx context.Context, bin string) ([]string, error) {
-		return probeMissingFlags(ctx, "claude --help", bin, []string{"--help"},
-			"--print", "--output-format", "--model", "--effort", "--resume",
-			"--permission-mode", "--permission-prompts", "--tools", "--strict-mcp-config", "--settings")
-	})
+func (c *Claude) checkRequiredFlags(ctx context.Context, binary string, tier policy.Tier) error {
+	helpText, err := c.capCache.helpText(ctx, "claude --help", binary, "--help")
 	if err != nil {
 		return err
 	}
-	if len(missing) > 0 {
-		return errMissingFlags("claude", binary, "upgrade Claude Code (`claude update`)", missing)
+	required := []string{
+		"--print", "--output-format", "--model", "--effort", "--resume",
+		"--permission-mode", "--permission-prompts",
+	}
+	switch tier {
+	case policy.ReadOnly:
+		required = append(required, "--tools", "--strict-mcp-config")
+	case policy.WorkspaceWrite:
+		required = append(required, "--settings")
+	default:
+		required = append(required, "--tools", "--strict-mcp-config", "--settings")
+	}
+	if missing := missingFlags(helpText, required...); len(missing) > 0 {
+		return errUnsupportedFlags("claude", binary, missing, "upgrade Claude Code (`claude update`)")
 	}
 	return nil
 }
 
 func (c *Claude) CheckReady(ctx context.Context, binary string) error {
-	stdout, err := checkReadyAuth(ctx, "claude", binary, "claude auth login", c.checkRequiredFlags, "auth", "status")
+	stdout, err := checkReadyAuth(ctx, "claude", binary, "claude auth login", func(ctx context.Context, bin string) error {
+		return c.checkRequiredFlags(ctx, bin, policy.TierUnset)
+	}, "auth", "status")
 	if err != nil {
 		return err
 	}
@@ -84,21 +94,20 @@ func (c *Claude) BuildCommand(r provider.CommandRequest) (provider.Command, erro
 	if r.ProviderSessionID != "" {
 		args = append(args, "--resume", r.ProviderSessionID)
 	}
+	if r.Permissions == policy.ReadOnly || r.Permissions == policy.WorkspaceWrite {
+		if err := c.checkRequiredFlags(context.Background(), r.Binary, r.Permissions); err != nil {
+			return provider.Command{}, err
+		}
+	}
 	var allowed []string
 	switch r.Permissions {
 	case policy.ReadOnly:
-		if err := c.checkRequiredFlags(context.Background(), r.Binary); err != nil {
-			return provider.Command{}, err
-		}
 		args = append(args, "--permission-mode", "plan", "--permission-prompts", "none", "--tools", "Read,Glob,Grep,WebSearch,WebFetch")
 		allowed = []string{"WebSearch", "WebFetch"}
 		if !r.AllowDelegation {
 			args = append(args, "--strict-mcp-config")
 		}
 	case policy.WorkspaceWrite:
-		if err := c.checkRequiredFlags(context.Background(), r.Binary); err != nil {
-			return provider.Command{}, err
-		}
 		args = append(args, "--permission-mode", "acceptEdits", "--permission-prompts", "none",
 			"--settings", `{"sandbox":{"enabled":true,"autoAllowBashIfSandboxed":true,"allowUnsandboxedCommands":false}}`)
 		allowed = []string{"Read", "Glob", "Grep", "WebSearch", "WebFetch", "Edit", "Write", "Bash"}

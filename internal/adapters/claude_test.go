@@ -152,32 +152,51 @@ func TestClaudeBuildCommand(t *testing.T) {
 }
 
 func TestClaudeReadOnlyFailClosed(t *testing.T) {
-	for _, omit := range []string{"--tools", "--permission-prompts", "--strict-mcp-config", "--settings"} {
-		t.Run("omit_"+omit, func(t *testing.T) {
+	cases := []struct {
+		omit     string
+		wantRO   bool
+		wantWW   bool
+	}{
+		{omit: "--permission-prompts", wantRO: true, wantWW: true},
+		{omit: "--tools", wantRO: true, wantWW: false},
+		{omit: "--strict-mcp-config", wantRO: true, wantWW: false},
+		{omit: "--settings", wantRO: false, wantWW: true},
+	}
+	for _, tc := range cases {
+		t.Run("omit_"+tc.omit, func(t *testing.T) {
 			bin := copyMockAs(t, "claude")
-			t.Setenv("MOCKCLI_HELP_OMIT", omit)
+			t.Setenv("MOCKCLI_HELP_OMIT", tc.omit)
 			c := NewClaude()
-			_, err := c.BuildCommand(provider.CommandRequest{
+
+			_, roErr := c.BuildCommand(provider.CommandRequest{
 				Binary:      bin,
 				Model:       "opus",
 				Effort:      policy.EffortMedium,
 				Permissions: policy.ReadOnly,
 			})
-			if !errors.Is(err, provider.ErrTierUnsupported) {
-				t.Fatalf("got %v, want ErrTierUnsupported", err)
+			if tc.wantRO {
+				if !errors.Is(roErr, provider.ErrTierUnsupported) {
+					t.Fatalf("ReadOnly got %v, want ErrTierUnsupported", roErr)
+				}
+				if !strings.Contains(roErr.Error(), tc.omit) || !strings.Contains(roErr.Error(), "claude update") {
+					t.Errorf("ReadOnly error %q missing actionable detail", roErr)
+				}
+			} else if roErr != nil {
+				t.Fatalf("ReadOnly unexpectedly failed when omitting %s: %v", tc.omit, roErr)
 			}
-			if !strings.Contains(err.Error(), omit) || !strings.Contains(err.Error(), "claude update") {
-				t.Errorf("error %q missing actionable detail", err)
-			}
-			// WorkspaceWrite also fails closed when required flags are missing.
-			_, err = c.BuildCommand(provider.CommandRequest{
+
+			_, wwErr := c.BuildCommand(provider.CommandRequest{
 				Binary:      bin,
 				Model:       "opus",
 				Effort:      policy.EffortMedium,
 				Permissions: policy.WorkspaceWrite,
 			})
-			if !errors.Is(err, provider.ErrTierUnsupported) {
-				t.Fatalf("WorkspaceWrite got %v, want ErrTierUnsupported", err)
+			if tc.wantWW {
+				if !errors.Is(wwErr, provider.ErrTierUnsupported) {
+					t.Fatalf("WorkspaceWrite got %v, want ErrTierUnsupported", wwErr)
+				}
+			} else if wwErr != nil {
+				t.Fatalf("WorkspaceWrite unexpectedly failed when omitting %s: %v", tc.omit, wwErr)
 			}
 		})
 	}

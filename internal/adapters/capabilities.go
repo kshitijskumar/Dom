@@ -14,60 +14,54 @@ type capKey struct {
 	path    string
 	modTime int64
 	size    int64
+	subcmd  string
 }
 
-// capabilityCache caches definite capability probe results keyed by binary path,
-// modification time, and file size. Execution errors are never cached.
+// capabilityCache caches raw exit-0 --help output keyed by binary path,
+// modification time, file size, and subcommand. Execution errors are never cached.
 type capabilityCache struct {
 	mu      sync.Mutex
-	entries map[capKey][]string
+	entries map[capKey]string
 }
 
-func (c *capabilityCache) check(ctx context.Context, binary string, probe func(context.Context, string) ([]string, error)) ([]string, error) {
+func (c *capabilityCache) helpText(ctx context.Context, label, binary string, probeArgs ...string) (string, error) {
 	st, err := os.Stat(binary)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	key := capKey{
 		path:    binary,
 		modTime: st.ModTime().UnixNano(),
 		size:    st.Size(),
+		subcmd:  strings.Join(probeArgs, "\x00"),
 	}
 	c.mu.Lock()
 	if c.entries != nil {
-		if missing, ok := c.entries[key]; ok {
-			out := append([]string(nil), missing...)
+		if text, ok := c.entries[key]; ok {
 			c.mu.Unlock()
-			return out, nil
+			return text, nil
 		}
 	}
 	c.mu.Unlock()
 
-	missing, err := probe(ctx, binary)
-	if err != nil {
-		return nil, err
+	stdout, stderr, code, err := runProbe(ctx, binary, probeArgs...)
+	if err != nil || code != 0 {
+		return "", fmt.Errorf("%s failed (exit %d): %s: %w", label, code, strings.TrimSpace(string(stderr)), err)
 	}
+	text := string(stdout) + "\n" + string(stderr)
 
 	c.mu.Lock()
 	if c.entries == nil {
-		c.entries = make(map[capKey][]string)
+		c.entries = make(map[capKey]string)
 	}
-	c.entries[key] = append([]string(nil), missing...)
+	c.entries[key] = text
 	c.mu.Unlock()
-	return missing, nil
+	return text, nil
 }
 
-func errMissingFlags(providerName, binary, upgradeHint string, missing []string) error {
+func errUnsupportedFlags(providerName, binary string, missing []string, upgradeHint string) error {
 	return fmt.Errorf("%s binary %q lacks required flags (%s); %s or select another provider/permission tier: %w",
 		providerName, binary, strings.Join(missing, ", "), upgradeHint, provider.ErrTierUnsupported)
-}
-
-func probeMissingFlags(ctx context.Context, label, binary string, probeArgs []string, required ...string) ([]string, error) {
-	stdout, stderr, code, err := runProbe(ctx, binary, probeArgs...)
-	if err != nil || code != 0 {
-		return nil, fmt.Errorf("%s failed (exit %d): %s: %w", label, code, strings.TrimSpace(string(stderr)), err)
-	}
-	return missingFlags(string(stdout)+"\n"+string(stderr), required...), nil
 }
 
 func missingFlags(helpText string, required ...string) []string {

@@ -48,51 +48,52 @@ func (c *Codex) FindBinary(override string) (string, error) {
 	return findBinary("codex", override)
 }
 
-func (c *Codex) checkRequiredFlags(ctx context.Context, binary string) error {
-	missing, err := c.capCache.check(ctx, binary, func(ctx context.Context, bin string) ([]string, error) {
-		topMissing, err := probeMissingFlags(ctx, "codex --help", bin, []string{"--help"}, "--ask-for-approval")
-		if err != nil {
-			return nil, err
-		}
-		execMissing, err := probeMissingFlags(ctx, "codex exec --help", bin, []string{"exec", "--help"},
-			"--sandbox", "--json", "--skip-git-repo-check", "--model")
-		if err != nil {
-			return nil, err
-		}
-		resumeMissing, err := probeMissingFlags(ctx, "codex exec resume --help", bin, []string{"exec", "resume", "--help"},
-			"--json", "--skip-git-repo-check", "--model")
-		if err != nil {
-			return nil, err
-		}
-		out := append(topMissing, execMissing...)
-		return append(out, resumeMissing...), nil
-	})
+func (c *Codex) checkRequiredFlags(ctx context.Context, binary string, tier policy.Tier) error {
+	topHelp, err := c.capCache.helpText(ctx, "codex --help", binary, "--help")
 	if err != nil {
 		return err
 	}
+	execHelp, err := c.capCache.helpText(ctx, "codex exec --help", binary, "exec", "--help")
+	if err != nil {
+		return err
+	}
+	resumeHelp, err := c.capCache.helpText(ctx, "codex exec resume --help", binary, "exec", "resume", "--help")
+	if err != nil {
+		return err
+	}
+	execRequired := []string{"--sandbox", "--json", "--skip-git-repo-check", "--model", "--config"}
+	resumeRequired := []string{"--json", "--skip-git-repo-check", "--model", "--config"}
+	if tier == policy.ReadOnly || tier == policy.TierUnset {
+		execRequired = append(execRequired, "--ignore-rules")
+		resumeRequired = append(resumeRequired, "--ignore-rules")
+	}
+	missing := missingFlags(topHelp, "--ask-for-approval")
+	missing = append(missing, missingFlags(execHelp, execRequired...)...)
+	missing = append(missing, missingFlags(resumeHelp, resumeRequired...)...)
 	if len(missing) > 0 {
-		return errMissingFlags("codex", binary, "upgrade Codex CLI", missing)
+		return errUnsupportedFlags("codex", binary, missing, "upgrade Codex CLI (`codex update`)")
 	}
 	return nil
 }
 
 func (c *Codex) CheckReady(ctx context.Context, binary string) error {
-	_, err := checkReadyAuth(ctx, "codex", binary, "codex login", c.checkRequiredFlags, "login", "status")
+	_, err := checkReadyAuth(ctx, "codex", binary, "codex login", func(ctx context.Context, bin string) error {
+		return c.checkRequiredFlags(ctx, bin, policy.TierUnset)
+	}, "login", "status")
 	return err
 }
 
 func (c *Codex) BuildCommand(r provider.CommandRequest) (provider.Command, error) {
+	if r.Permissions == policy.ReadOnly || r.Permissions == policy.WorkspaceWrite {
+		if err := c.checkRequiredFlags(context.Background(), r.Binary, r.Permissions); err != nil {
+			return provider.Command{}, err
+		}
+	}
 	var sandboxMode string
 	switch r.Permissions {
 	case policy.ReadOnly:
-		if err := c.checkRequiredFlags(context.Background(), r.Binary); err != nil {
-			return provider.Command{}, err
-		}
 		sandboxMode = "read-only"
 	case policy.WorkspaceWrite:
-		if err := c.checkRequiredFlags(context.Background(), r.Binary); err != nil {
-			return provider.Command{}, err
-		}
 		sandboxMode = "workspace-write"
 	case policy.FullAccess:
 		sandboxMode = "danger-full-access"
@@ -105,7 +106,11 @@ func (c *Codex) BuildCommand(r provider.CommandRequest) (provider.Command, error
 	if r.ProviderSessionID != "" {
 		args = append(args, "resume")
 	}
-	args = append(args, "--json", "--skip-git-repo-check", "-m", r.Model, "-c", effortKV)
+	args = append(args, "--json", "--skip-git-repo-check")
+	if r.Permissions == policy.ReadOnly {
+		args = append(args, "--ignore-rules")
+	}
+	args = append(args, "-m", r.Model, "-c", effortKV)
 	if r.ProviderSessionID == "" {
 		args = append(args, "--sandbox", sandboxMode, "-")
 	} else {
