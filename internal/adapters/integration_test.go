@@ -14,6 +14,7 @@ import (
 	"github.com/kshitijskumar/dom/internal/errs"
 	"github.com/kshitijskumar/dom/internal/policy"
 	"github.com/kshitijskumar/dom/internal/store"
+	"github.com/kshitijskumar/dom/internal/testutil"
 )
 
 type mockScenario struct {
@@ -74,7 +75,7 @@ type integrationEnv struct {
 func newIntegrationEnv(t *testing.T, extraConfig string) *integrationEnv {
 	t.Helper()
 	domBin := buildDomBinary(t)
-	root, cwd := setupIsolatedTestEnv(t)
+	root, cwd := testutil.IsolateXDG(t)
 
 	bins := map[string]string{
 		"claude": copyMockAs(t, "claude"),

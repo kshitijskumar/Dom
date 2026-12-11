@@ -10,11 +10,12 @@ import (
 	"github.com/kshitijskumar/dom/internal/engine"
 	"github.com/kshitijskumar/dom/internal/policy"
 	"github.com/kshitijskumar/dom/internal/store"
+	"github.com/kshitijskumar/dom/internal/testutil"
 )
 
 func TestLiveAdaptersReadOnlyStartAndResume(t *testing.T) {
 	domBin := buildDomBinary(t)
-	_, cwd := setupIsolatedTestEnv(t)
+	_, cwd := testutil.IsolateXDG(t)
 
 	reg := DefaultRegistry()
 	eng, err := engine.Open(engine.Options{

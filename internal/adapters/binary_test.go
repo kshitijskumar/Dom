@@ -3,65 +3,24 @@ package adapters
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/kshitijskumar/dom/internal/errs"
+	"github.com/kshitijskumar/dom/internal/testutil"
 )
 
-type cachedBinary struct {
-	name string
-	pkg  string
-
-	once sync.Once
-	dir  string
-	bin  string
-	err  error
-}
-
-func (b *cachedBinary) build(t testing.TB) string {
+func buildMockCLI(t testing.TB) string {
 	t.Helper()
-	b.once.Do(func() {
-		b.dir, b.err = os.MkdirTemp("", b.name+"-bin-")
-		if b.err != nil {
-			return
-		}
-		b.bin = filepath.Join(b.dir, b.name)
-		cmd := exec.Command("go", "build", "-o", b.bin, b.pkg)
-		if out, err := cmd.CombinedOutput(); err != nil {
-			b.err = &buildErr{err: err, out: string(out)}
-		}
-	})
-	if b.err != nil {
-		t.Fatalf("build %s: %v", b.name, b.err)
-	}
-	return b.bin
+	return testutil.BuildBinary(t, "mockcli", "./testdata/mockcli")
 }
 
-func (b *cachedBinary) cleanup() {
-	if b.dir != "" {
-		os.RemoveAll(b.dir)
-	}
+func buildDomBinary(t testing.TB) string {
+	t.Helper()
+	return testutil.BuildBinary(t, "dom", "github.com/kshitijskumar/dom/cmd/dom")
 }
-
-var (
-	mockCLIBinary = cachedBinary{name: "mockcli", pkg: "./testdata/mockcli"}
-	domCLIBinary  = cachedBinary{name: "dom", pkg: "github.com/kshitijskumar/dom/cmd/dom"}
-)
-
-func buildMockCLI(t testing.TB) string   { return mockCLIBinary.build(t) }
-func buildDomBinary(t testing.TB) string { return domCLIBinary.build(t) }
-
-type buildErr struct {
-	err error
-	out string
-}
-
-func (e *buildErr) Error() string { return e.err.Error() + "\n" + e.out }
 
 // copyMockAs copies mockcli into a fresh temp directory with the given name so
 // its path/mtime/size can be mutated independently per test.
@@ -81,31 +40,8 @@ func copyMockAs(t testing.TB, name string) string {
 
 func TestMain(m *testing.M) {
 	code := m.Run()
-	mockCLIBinary.cleanup()
-	domCLIBinary.cleanup()
+	testutil.Cleanup()
 	os.Exit(code)
-}
-
-func setupIsolatedTestEnv(t *testing.T) (root, cwd string) {
-	t.Helper()
-	root = t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(root, "config"))
-	t.Setenv("XDG_DATA_HOME", filepath.Join(root, "data"))
-	for _, kv := range os.Environ() {
-		if k, _, _ := strings.Cut(kv, "="); strings.HasPrefix(k, "DOM_") {
-			t.Setenv(k, "")
-			os.Unsetenv(k)
-		}
-	}
-	workDir := filepath.Join(root, "work")
-	if err := os.MkdirAll(workDir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	cwd, err := filepath.EvalSymlinks(workDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return root, cwd
 }
 
 func TestFindBinaryPrecedenceAndErrors(t *testing.T) {
