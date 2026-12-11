@@ -164,7 +164,7 @@ func TestIntegrationAllProvidersStartAndResume(t *testing.T) {
 			name:            "codex",
 			model:           "codex",
 			effort:          policy.EffortMax,
-			wantEffEffort:   policy.Effort("xhigh"),
+			wantEffEffort:   effortXHigh,
 			wantProvider:    "codex",
 			wantModel:       "gpt-6.2-sol",
 			wantStdinPrompt: true,

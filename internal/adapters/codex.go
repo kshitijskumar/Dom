@@ -16,8 +16,6 @@ type Codex struct {
 	capCache capabilityCache
 }
 
-const codexEffortXHigh = policy.Effort("xhigh")
-
 // NewCodex returns a new Codex CLI provider adapter.
 func NewCodex() *Codex { return &Codex{} }
 
@@ -39,7 +37,7 @@ func (c *Codex) DefaultAliases() map[string]provider.Alias {
 
 func (c *Codex) Resolve(model string, e policy.Effort) (string, policy.Effort, error) {
 	if e == policy.EffortMax {
-		e = codexEffortXHigh
+		e = effortXHigh
 	}
 	return model, e, nil
 }

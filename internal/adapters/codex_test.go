@@ -44,7 +44,7 @@ func TestCodexAliasesAndResolve(t *testing.T) {
 		{policy.EffortLow, policy.EffortLow},
 		{policy.EffortMedium, policy.EffortMedium},
 		{policy.EffortHigh, policy.EffortHigh},
-		{policy.EffortMax, policy.Effort("xhigh")},
+		{policy.EffortMax, effortXHigh},
 	}
 	for _, tc := range cases {
 		m, eff, err := c.Resolve("gpt-6.2-sol", tc.in)
@@ -62,7 +62,7 @@ func TestCodexBuildCommand(t *testing.T) {
 	cmd, err := c.BuildCommand(provider.CommandRequest{
 		Binary:          bin,
 		Model:           "gpt-6.2-sol",
-		Effort:          policy.Effort("xhigh"),
+		Effort:          effortXHigh,
 		Permissions:     policy.ReadOnly,
 		AllowDelegation: true, // ignored for leaf node
 	})

@@ -14,8 +14,11 @@ import (
 
 	"github.com/kshitijskumar/dom/internal/errs"
 	"github.com/kshitijskumar/dom/internal/platform"
+	"github.com/kshitijskumar/dom/internal/policy"
 	"github.com/kshitijskumar/dom/internal/provider"
 )
+
+const effortXHigh = policy.Effort("xhigh")
 
 var defaultProbeTimeout = 5 * time.Second
 
