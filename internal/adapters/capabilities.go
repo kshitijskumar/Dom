@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -106,4 +107,48 @@ func isFlagTrailingBoundary(b byte) bool {
 		return true
 	}
 	return false
+}
+
+type semver [3]int
+
+func (v semver) atLeast(min semver) bool {
+	for i := range v {
+		if v[i] != min[i] {
+			return v[i] > min[i]
+		}
+	}
+	return true
+}
+
+func (v semver) String() string {
+	return fmt.Sprintf("%d.%d.%d", v[0], v[1], v[2])
+}
+
+// parseVersion extracts the first MAJOR.MINOR.PATCH version token from CLI
+// --version output (e.g. "1.5.28", "v1.5.28", "agy 1.5.28-beta").
+func parseVersion(text string) (semver, bool) {
+	for _, field := range strings.Fields(text) {
+		s := strings.TrimPrefix(field, "v")
+		if idx := strings.IndexAny(s, "-+"); idx >= 0 {
+			s = s[:idx]
+		}
+		parts := strings.Split(s, ".")
+		if len(parts) != 3 {
+			continue
+		}
+		var v semver
+		ok := true
+		for i, p := range parts {
+			n, err := strconv.Atoi(p)
+			if err != nil || n < 0 {
+				ok = false
+				break
+			}
+			v[i] = n
+		}
+		if ok {
+			return v, true
+		}
+	}
+	return semver{}, false
 }

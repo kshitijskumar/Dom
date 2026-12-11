@@ -84,9 +84,43 @@ func (a *Agy) checkRequiredFlags(ctx context.Context, binary string, tier policy
 	return nil
 }
 
+var (
+	agyMinReadOnlyVersion = semver{1, 5, 8}
+	agyMinResumeVersion   = semver{1, 5, 20}
+	agyMinReadyVersion    = semver{1, 5, 28}
+)
+
+func (a *Agy) checkMinVersion(ctx context.Context, binary string, min semver, purpose string, wrapTierErr bool) error {
+	out, err := a.capCache.helpText(ctx, "agy --version", binary, "--version")
+	if err != nil {
+		return err
+	}
+	ver, ok := parseVersion(out)
+	if !ok {
+		if wrapTierErr {
+			return fmt.Errorf("agy binary %q returned unparseable version %q (requires >= %s for %s); upgrade Antigravity CLI (`agy update`) or select another provider/permission tier: %w",
+				binary, strings.TrimSpace(out), min, purpose, provider.ErrTierUnsupported)
+		}
+		return fmt.Errorf("agy binary %q returned unparseable version %q (requires >= %s for %s); upgrade Antigravity CLI (`agy update`)",
+			binary, strings.TrimSpace(out), min, purpose)
+	}
+	if !ver.atLeast(min) {
+		if wrapTierErr {
+			return fmt.Errorf("agy binary %q version %s is too old for %s (requires >= %s); upgrade Antigravity CLI (`agy update`) or select another provider/permission tier: %w",
+				binary, ver, purpose, min, provider.ErrTierUnsupported)
+		}
+		return fmt.Errorf("agy binary %q version %s is too old for %s (requires >= %s); upgrade Antigravity CLI (`agy update`)",
+			binary, ver, purpose, min)
+	}
+	return nil
+}
+
 func (a *Agy) CheckReady(ctx context.Context, binary string) error {
 	_, err := checkReadyAuth(ctx, "agy", binary, "agy login", a.FindBinary, func(ctx context.Context, bin string) error {
-		return a.checkRequiredFlags(ctx, bin, policy.TierUnset, true)
+		if err := a.checkRequiredFlags(ctx, bin, policy.TierUnset, true); err != nil {
+			return err
+		}
+		return a.checkMinVersion(ctx, bin, agyMinReadyVersion, "readiness check", false)
 	}, "login", "--status")
 	return err
 }
@@ -130,6 +164,16 @@ func (a *Agy) BuildCommand(r provider.CommandRequest) (provider.Command, error) 
 
 	if r.Permissions == policy.ReadOnly || r.Permissions == policy.WorkspaceWrite {
 		if err := a.checkRequiredFlags(context.Background(), r.Binary, r.Permissions, false); err != nil {
+			return provider.Command{}, err
+		}
+	}
+	if r.Permissions == policy.ReadOnly {
+		if err := a.checkMinVersion(context.Background(), r.Binary, agyMinReadOnlyVersion, "read-only enforcement", true); err != nil {
+			return provider.Command{}, err
+		}
+	}
+	if r.ProviderSessionID != "" {
+		if err := a.checkMinVersion(context.Background(), r.Binary, agyMinResumeVersion, "session resume", false); err != nil {
 			return provider.Command{}, err
 		}
 	}

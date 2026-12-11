@@ -29,6 +29,16 @@ func main() {
 
 	args := os.Args[1:]
 
+	// Handle --version probe for agy.
+	if provider == "agy" && len(args) == 1 && args[0] == "--version" {
+		v := os.Getenv("MOCKCLI_AGY_VERSION")
+		if v == "" {
+			v = "1.5.28"
+		}
+		fmt.Println(v)
+		os.Exit(0)
+	}
+
 	// Handle --help probes.
 	if len(args) == 1 && args[0] == "--help" {
 		os.Exit(handleHelp(provider, ""))

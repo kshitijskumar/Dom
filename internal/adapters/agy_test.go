@@ -354,6 +354,96 @@ func TestAgyCheckReady(t *testing.T) {
 	}
 }
 
+func TestAgyVersionGates(t *testing.T) {
+	promptFile := filepath.Join(t.TempDir(), "prompt.txt")
+	if err := os.WriteFile(promptFile, []byte("hi"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// < 1.5.8 fails closed with ErrTierUnsupported for ReadOnly.
+	t.Run("below_1_5_8_blocks_readonly", func(t *testing.T) {
+		bin := copyMockAs(t, "agy")
+		t.Setenv("MOCKCLI_AGY_VERSION", "1.5.7")
+		a := NewAgy()
+		_, err := a.BuildCommand(provider.CommandRequest{
+			Binary:      bin,
+			Model:       "gemini-4-neon",
+			Effort:      policy.EffortMedium,
+			Permissions: policy.ReadOnly,
+			PromptPath:  promptFile,
+		})
+		if !errors.Is(err, provider.ErrTierUnsupported) || !strings.Contains(err.Error(), "1.5.8") {
+			t.Fatalf("got %v, want ErrTierUnsupported mentioning 1.5.8", err)
+		}
+	})
+
+	// 1.5.10 allows ReadOnly start, but refuses resume (< 1.5.20).
+	t.Run("1_5_10_allows_readonly_blocks_resume", func(t *testing.T) {
+		bin := copyMockAs(t, "agy")
+		t.Setenv("MOCKCLI_AGY_VERSION", "1.5.10")
+		a := NewAgy()
+		if _, err := a.BuildCommand(provider.CommandRequest{
+			Binary:      bin,
+			Model:       "gemini-4-neon",
+			Effort:      policy.EffortMedium,
+			Permissions: policy.ReadOnly,
+			PromptPath:  promptFile,
+		}); err != nil {
+			t.Fatalf("1.5.10 ReadOnly start failed: %v", err)
+		}
+		_, err := a.BuildCommand(provider.CommandRequest{
+			Binary:            bin,
+			Model:             "gemini-4-neon",
+			Effort:            policy.EffortMedium,
+			Permissions:       policy.ReadOnly,
+			ProviderSessionID: "conv-1",
+			PromptPath:        promptFile,
+		})
+		if err == nil || !strings.Contains(err.Error(), "1.5.20") || !strings.Contains(err.Error(), "agy update") {
+			t.Fatalf("1.5.10 resume got %v, want upgrade error mentioning 1.5.20", err)
+		}
+	})
+
+	// 1.5.20 allows resume, but CheckReady requires >= 1.5.28 and returns upgrade error (not auth error).
+	t.Run("1_5_20_checkready_reports_upgrade_not_auth", func(t *testing.T) {
+		bin := copyMockAs(t, "agy")
+		t.Setenv("MOCKCLI_AGY_VERSION", "1.5.20")
+		t.Setenv("MOCKCLI_AUTH_MODE", "logged_out")
+		a := NewAgy()
+		if _, err := a.BuildCommand(provider.CommandRequest{
+			Binary:            bin,
+			Model:             "gemini-4-neon",
+			Effort:            policy.EffortMedium,
+			Permissions:       policy.ReadOnly,
+			ProviderSessionID: "conv-1",
+			PromptPath:        promptFile,
+		}); err != nil {
+			t.Fatalf("1.5.20 resume failed: %v", err)
+		}
+		err := a.CheckReady(context.Background(), bin)
+		if err == nil || !strings.Contains(err.Error(), "1.5.28") || !strings.Contains(err.Error(), "agy update") {
+			t.Fatalf("1.5.20 CheckReady got %v, want upgrade error mentioning 1.5.28", err)
+		}
+	})
+
+	// Unparseable --version fails closed cleanly.
+	t.Run("unparseable_version_fails_closed", func(t *testing.T) {
+		bin := copyMockAs(t, "agy")
+		t.Setenv("MOCKCLI_AGY_VERSION", "dev-build-unknown")
+		a := NewAgy()
+		_, err := a.BuildCommand(provider.CommandRequest{
+			Binary:      bin,
+			Model:       "gemini-4-neon",
+			Effort:      policy.EffortMedium,
+			Permissions: policy.ReadOnly,
+			PromptPath:  promptFile,
+		})
+		if !errors.Is(err, provider.ErrTierUnsupported) || !strings.Contains(err.Error(), "unparseable version") {
+			t.Fatalf("unparseable version got %v, want ErrTierUnsupported", err)
+		}
+	})
+}
+
 func TestAgyParserAndClassify(t *testing.T) {
 	a := NewAgy()
 	p := a.NewParser()
