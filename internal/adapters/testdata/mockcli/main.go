@@ -135,7 +135,7 @@ func handleHelp(provider, subcommand string) int {
 	var flags []string
 	switch provider {
 	case "claude":
-		flags = []string{"--print", "--output-format", "--permission-mode", "--permission-prompts", "--tools", "--strict-mcp-config", "--allowedTools", "--disallowedTools", "--dangerously-skip-permissions", "--resume", "--model", "--effort"}
+		flags = []string{"--print", "--output-format", "--permission-mode", "--permission-prompts", "--tools", "--strict-mcp-config", "--settings", "--allowedTools", "--disallowedTools", "--dangerously-skip-permissions", "--resume", "--model", "--effort"}
 	case "agy":
 		flags = []string{"--print", "--output-format", "--settings", "--mode", "--sandbox", "--dangerously-skip-permissions", "--conversation", "--model", "--effort"}
 	case "codex":

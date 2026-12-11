@@ -94,6 +94,7 @@ func TestClaudeBuildCommand(t *testing.T) {
 	}
 	joined = strings.Join(cmd.Args, " ")
 	if !strings.Contains(joined, "--permission-mode acceptEdits --permission-prompts none") ||
+		!strings.Contains(joined, `--settings {"sandbox":{"enabled":true,"autoAllowBashIfSandboxed":true,"allowUnsandboxedCommands":false}}`) ||
 		!strings.Contains(joined, "--allowedTools Read,Glob,Grep,WebSearch,WebFetch,Edit,Write,Bash,mcp__dom__*") {
 		t.Fatalf("workspace-write allow delegation args: %v", cmd.Args)
 	}
@@ -151,7 +152,7 @@ func TestClaudeBuildCommand(t *testing.T) {
 }
 
 func TestClaudeReadOnlyFailClosed(t *testing.T) {
-	for _, omit := range []string{"--tools", "--permission-prompts", "--strict-mcp-config"} {
+	for _, omit := range []string{"--tools", "--permission-prompts", "--strict-mcp-config", "--settings"} {
 		t.Run("omit_"+omit, func(t *testing.T) {
 			bin := copyMockAs(t, "claude")
 			t.Setenv("MOCKCLI_HELP_OMIT", omit)

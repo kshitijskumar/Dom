@@ -42,7 +42,7 @@ func (c *Claude) checkReadOnlyCap(ctx context.Context, binary string) error {
 	missing, err := c.capCache.check(ctx, binary, func(ctx context.Context, bin string) ([]string, error) {
 		return probeMissingFlags(ctx, "claude --help", bin, []string{"--help"},
 			"--print", "--output-format", "--model", "--effort", "--resume",
-			"--permission-mode", "--permission-prompts", "--tools", "--strict-mcp-config")
+			"--permission-mode", "--permission-prompts", "--tools", "--strict-mcp-config", "--settings")
 	})
 	if err != nil {
 		return err
@@ -95,7 +95,8 @@ func (c *Claude) BuildCommand(r provider.CommandRequest) (provider.Command, erro
 			args = append(args, "--strict-mcp-config", "--allowedTools", "WebSearch,WebFetch", "--disallowedTools", "mcp__dom__*")
 		}
 	case policy.WorkspaceWrite:
-		args = append(args, "--permission-mode", "acceptEdits", "--permission-prompts", "none")
+		args = append(args, "--permission-mode", "acceptEdits", "--permission-prompts", "none",
+			"--settings", `{"sandbox":{"enabled":true,"autoAllowBashIfSandboxed":true,"allowUnsandboxedCommands":false}}`)
 		if r.AllowDelegation {
 			args = append(args, "--allowedTools", "Read,Glob,Grep,WebSearch,WebFetch,Edit,Write,Bash,mcp__dom__*")
 		} else {
