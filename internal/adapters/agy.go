@@ -124,23 +124,22 @@ func (a *Agy) checkMinVersion(ctx context.Context, binary string, min semver, pu
 		return err
 	}
 	ver, ok := parseVersion(out)
-	if !ok {
-		if wrapTierErr {
-			return fmt.Errorf("agy binary %q returned unparseable version %q (requires >= %s for %s); upgrade Antigravity CLI (`agy update`) or select another provider/permission tier: %w",
-				binary, strings.TrimSpace(out), min, purpose, provider.ErrTierUnsupported)
-		}
-		return fmt.Errorf("agy binary %q returned unparseable version %q (requires >= %s for %s); upgrade Antigravity CLI (`agy update`)",
+	var reason string
+	switch {
+	case !ok:
+		reason = fmt.Sprintf("agy binary %q returned unparseable version %q (requires >= %s for %s)",
 			binary, strings.TrimSpace(out), min, purpose)
-	}
-	if !ver.atLeast(min) {
-		if wrapTierErr {
-			return fmt.Errorf("agy binary %q version %s is too old for %s (requires >= %s); upgrade Antigravity CLI (`agy update`) or select another provider/permission tier: %w",
-				binary, ver, purpose, min, provider.ErrTierUnsupported)
-		}
-		return fmt.Errorf("agy binary %q version %s is too old for %s (requires >= %s); upgrade Antigravity CLI (`agy update`)",
+	case !ver.atLeast(min):
+		reason = fmt.Sprintf("agy binary %q version %s is too old for %s (requires >= %s)",
 			binary, ver, purpose, min)
+	default:
+		return nil
 	}
-	return nil
+	if wrapTierErr {
+		return fmt.Errorf("%s; upgrade Antigravity CLI (`agy update`) or select another provider/permission tier: %w",
+			reason, provider.ErrTierUnsupported)
+	}
+	return fmt.Errorf("%s; upgrade Antigravity CLI (`agy update`)", reason)
 }
 
 func (a *Agy) CheckReady(ctx context.Context, binary string) error {
