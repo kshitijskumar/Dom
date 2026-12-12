@@ -278,20 +278,7 @@ func (h *handlers) startSession(ctx context.Context, _ *mcp.CallToolRequest, in 
 	}
 
 	advisory := routingAdvisory(in.CallerHarness, res.Turn.Provider)
-	if waitSecs == 0 {
-		resp := h.turnResponseFromTurn(res.Turn, h.eng.LoadProgress(res.Turn.SessionID, res.Turn.TurnNumber), nil, advisory)
-		return toolResult(resp, isTurnError(res.Turn.Status)), nil, nil
-	}
-	w, err := h.eng.WaitTurn(ctx, engine.WaitRequest{
-		SessionID:   res.Session.ID,
-		TurnID:      res.Turn.TurnID,
-		WaitSeconds: waitSecs,
-	})
-	if err != nil {
-		return domainError(err), nil, nil
-	}
-	resp := h.turnResponseFromWait(w, advisory)
-	return toolResult(resp, isTurnError(w.Turn.Status)), nil, nil
+	return h.waitAndRespond(ctx, res.Turn, waitSecs, advisory), nil, nil
 }
 
 func (h *handlers) continueSession(ctx context.Context, _ *mcp.CallToolRequest, in ContinueSessionInput) (*mcp.CallToolResult, any, error) {
@@ -320,20 +307,22 @@ func (h *handlers) continueSession(ctx context.Context, _ *mcp.CallToolRequest, 
 	if err != nil {
 		return domainError(err), nil, nil
 	}
-	if waitSecs == 0 {
-		resp := h.turnResponseFromTurn(turn, h.eng.LoadProgress(turn.SessionID, turn.TurnNumber), nil, "")
-		return toolResult(resp, isTurnError(turn.Status)), nil, nil
+	return h.waitAndRespond(ctx, turn, waitSecs, ""), nil, nil
+}
+
+func (h *handlers) waitAndRespond(ctx context.Context, turn store.Turn, waitSecs int, advisory string) *mcp.CallToolResult {
+	if waitSecs > 0 {
+		if w, err := h.eng.WaitTurn(ctx, engine.WaitRequest{
+			SessionID:   turn.SessionID,
+			TurnID:      turn.TurnID,
+			WaitSeconds: waitSecs,
+		}); err == nil {
+			resp := h.turnResponseFromWait(w, advisory)
+			return toolResult(resp, isTurnError(w.Turn.Status))
+		}
 	}
-	w, err := h.eng.WaitTurn(ctx, engine.WaitRequest{
-		SessionID:   turn.SessionID,
-		TurnID:      turn.TurnID,
-		WaitSeconds: waitSecs,
-	})
-	if err != nil {
-		return domainError(err), nil, nil
-	}
-	resp := h.turnResponseFromWait(w, "")
-	return toolResult(resp, isTurnError(w.Turn.Status)), nil, nil
+	resp := h.turnResponseFromTurn(turn, h.eng.LoadProgress(turn.SessionID, turn.TurnNumber), nil, advisory)
+	return toolResult(resp, isTurnError(turn.Status))
 }
 
 func (h *handlers) waitTurn(ctx context.Context, _ *mcp.CallToolRequest, in WaitTurnInput) (*mcp.CallToolResult, any, error) {
