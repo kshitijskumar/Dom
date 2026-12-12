@@ -14,8 +14,11 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/kshitijskumar/dom/internal/engine"
 	"github.com/kshitijskumar/dom/internal/errs"
+	"github.com/kshitijskumar/dom/internal/mcpserver"
 	"github.com/kshitijskumar/dom/internal/store"
 	"github.com/kshitijskumar/dom/internal/testutil/fakeprovider"
 )
@@ -169,9 +172,13 @@ func heartbeat(path string) {
 	}
 }
 
-// delegate starts a nested session through the engine, as an LLM calling
-// dom from inside its CLI would, and returns a summary of the outcome.
+// delegate starts a nested session through the engine or over MCP stdio,
+// as an LLM calling dom from inside its CLI would, and returns a summary of
+// the outcome.
 func delegate(d *fakeprovider.Delegate) string {
+	if d.ViaMCP {
+		return delegateMCP(d)
+	}
 	ctx := context.Background()
 	e, err := openEngine()
 	if err != nil {
@@ -203,6 +210,76 @@ func delegate(d *fakeprovider.Delegate) string {
 		}
 	}
 	return "ERR:timeout"
+}
+
+func delegateMCP(d *fakeprovider.Delegate) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	self, err := os.Executable()
+	if err != nil {
+		return "ERR:exe:" + err.Error()
+	}
+	client := mcp.NewClient(&mcp.Implementation{Name: "domtest-child", Version: "0.1.0"}, nil)
+	cmd := exec.Command(self, "mcp")
+	cmd.Env = os.Environ()
+	session, err := client.Connect(ctx, &mcp.CommandTransport{Command: cmd}, nil)
+	if err != nil {
+		return "ERR:connect:" + err.Error()
+	}
+	defer session.Close()
+
+	args := map[string]any{
+		"prompt": d.Prompt,
+		"cwd":    d.Cwd,
+		"model":  d.Model,
+	}
+	if d.Permissions != 0 {
+		args["permissions"] = d.Permissions.String()
+	}
+	if d.MaxChild != 0 {
+		args["max_child_permission"] = d.MaxChild.String()
+	}
+	if d.Async {
+		args["wait_seconds"] = 0
+	} else {
+		args["wait_seconds"] = 25
+	}
+	res, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "start_session",
+		Arguments: args,
+	})
+	if err != nil {
+		return "ERR:call:" + err.Error()
+	}
+	text := ""
+	if len(res.Content) > 0 {
+		if tc, ok := res.Content[0].(*mcp.TextContent); ok {
+			text = tc.Text
+		}
+	}
+	if res.IsError {
+		var ep mcpserver.ErrorPayload
+		if json.Unmarshal([]byte(text), &ep) == nil && ep.Code != "" {
+			return "ERR:" + string(ep.Code)
+		}
+		var tr mcpserver.TurnResponse
+		if json.Unmarshal([]byte(text), &tr) == nil && tr.Status != "" {
+			return "FAIL:" + string(tr.Status) + ":" + string(tr.FailureReason)
+		}
+		return "ERR:unknown:" + text
+	}
+	var tr mcpserver.TurnResponse
+	if err := json.Unmarshal([]byte(text), &tr); err != nil {
+		return "ERR:decode:" + err.Error()
+	}
+	if d.Async {
+		return "STARTED:" + tr.SessionID
+	}
+	if tr.Status != store.StatusCompleted {
+		return "FAIL:" + string(tr.Status) + ":" + string(tr.FailureReason)
+	}
+	return "OK:" + tr.Content
 }
 
 // sleeper idles, optionally ignoring SIGTERM, as an orphan or grandchild.

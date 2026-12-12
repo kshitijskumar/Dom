@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"sort"
 
 	"github.com/kshitijskumar/dom/internal/errs"
 	"github.com/kshitijskumar/dom/internal/store"
@@ -29,7 +30,16 @@ type SessionSummary struct {
 
 // ListFilter narrows ListSessions.
 type ListFilter struct {
-	Cwd string // optional; canonicalised
+	Cwd             string           // optional; canonicalised
+	Status          store.TurnStatus // optional; matches LatestStatus
+	Provider        string           // optional
+	ParentSessionID string           // optional
+	Label           string           // optional; exact match
+}
+
+// LoadProgress returns the latest progress snapshot recorded for a turn, or "".
+func (e *Engine) LoadProgress(sid string, turnNumber int) string {
+	return e.st.LoadProgress(sid, turnNumber)
 }
 
 // ReadOutput returns a byte slice of a turn's clean output.
@@ -97,7 +107,25 @@ func (e *Engine) ListSessions(ctx context.Context, f ListFilter) ([]SessionSumma
 		if t, err := e.st.LoadTurn(id, s.TurnCount); err == nil {
 			sum.LatestStatus = t.Status
 		}
+		if f.Status != "" && sum.LatestStatus != f.Status {
+			continue
+		}
+		if f.Provider != "" && s.Provider != f.Provider {
+			continue
+		}
+		if f.ParentSessionID != "" && s.ParentSessionID != f.ParentSessionID {
+			continue
+		}
+		if f.Label != "" && s.Label != f.Label {
+			continue
+		}
 		out = append(out, sum)
 	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].Session.LastActivityAt.Equal(out[j].Session.LastActivityAt) {
+			return out[i].Session.LastActivityAt.After(out[j].Session.LastActivityAt)
+		}
+		return out[i].Session.ID > out[j].Session.ID
+	})
 	return out, nil
 }

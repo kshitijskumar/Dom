@@ -33,14 +33,16 @@ type StartRequest struct {
 	Permissions        policy.Tier // zero = read-only
 	MaxChildPermission policy.Tier // zero = the session's own tier
 	DisableDelegation  bool
+	TimeoutSeconds     int // 0 = config default_timeout_seconds
 }
 
 // ContinueRequest sends a follow-up turn to an existing session.
 type ContinueRequest struct {
-	SessionID   string
-	Prompt      string
-	Effort      policy.Effort // zero = previous turn's requested effort
-	Permissions policy.Tier   // zero = previous turn's tier
+	SessionID      string
+	Prompt         string
+	Effort         policy.Effort // zero = previous turn's requested effort
+	Permissions    policy.Tier   // zero = previous turn's tier
+	TimeoutSeconds int           // 0 = config default_timeout_seconds
 }
 
 // StartResult is the new session and its running first turn.
@@ -50,15 +52,16 @@ type StartResult struct {
 }
 
 type launchSpec struct {
-	sess      store.Session
-	lock      *store.Lock
-	adapter   provider.Adapter
-	binary    string
-	tier      policy.Tier
-	requested policy.Effort
-	effective policy.Effort
-	prompt    string
-	caller    policy.Caller
+	sess           store.Session
+	lock           *store.Lock
+	adapter        provider.Adapter
+	binary         string
+	tier           policy.Tier
+	requested      policy.Effort
+	effective      policy.Effort
+	prompt         string
+	caller         policy.Caller
+	timeoutSeconds int
 }
 
 // StartSession creates a session and launches its first turn.
@@ -69,6 +72,9 @@ func (e *Engine) StartSession(ctx context.Context, req StartRequest) (StartResul
 	}
 	if req.Prompt == "" {
 		return StartResult{}, errNoPrompt()
+	}
+	if req.TimeoutSeconds < 0 {
+		return StartResult{}, errs.New(errs.CodeInvalidRequest, "timeout_seconds must not be negative")
 	}
 	cwd, err := canonicalDir(req.Cwd)
 	if err != nil {
@@ -142,6 +148,7 @@ func (e *Engine) StartSession(ctx context.Context, req StartRequest) (StartResul
 	turn, err := e.launchTurn(launchSpec{
 		sess: sess, lock: lock, adapter: adapter, binary: binary, tier: tier,
 		requested: requested, effective: effective, prompt: req.Prompt, caller: caller,
+		timeoutSeconds: req.TimeoutSeconds,
 	})
 	if err != nil {
 		e.st.RemoveSession(sess)
@@ -162,6 +169,9 @@ func (e *Engine) ContinueSession(ctx context.Context, req ContinueRequest) (stor
 	}
 	if req.Prompt == "" {
 		return store.Turn{}, errNoPrompt()
+	}
+	if req.TimeoutSeconds < 0 {
+		return store.Turn{}, errs.New(errs.CodeInvalidRequest, "timeout_seconds must not be negative")
 	}
 	if req.Effort != "" {
 		if err := checkEffort(req.Effort); err != nil {
@@ -210,6 +220,7 @@ func (e *Engine) ContinueSession(ctx context.Context, req ContinueRequest) (stor
 	return e.launchTurn(launchSpec{
 		sess: sess, lock: lock, adapter: adapter, binary: binary, tier: tier,
 		requested: requested, effective: effective, prompt: req.Prompt, caller: caller,
+		timeoutSeconds: req.TimeoutSeconds,
 	})
 }
 
@@ -299,6 +310,10 @@ func (e *Engine) launchTurn(l launchSpec) (store.Turn, error) {
 		return store.Turn{}, errs.New(code, err.Error())
 	}
 
+	timeoutSeconds := l.timeoutSeconds
+	if timeoutSeconds <= 0 {
+		timeoutSeconds = e.cfg.DefaultTimeoutSeconds
+	}
 	turn := store.Turn{
 		SessionID:          sess.ID,
 		TurnID:             tid,
@@ -315,7 +330,7 @@ func (e *Engine) launchTurn(l launchSpec) (store.Turn, error) {
 		Cwd:                sess.Cwd,
 		Command:            cmd.Args,
 		StdinFromPrompt:    cmd.StdinFromPrompt,
-		TimeoutSeconds:     e.cfg.DefaultTimeoutSeconds,
+		TimeoutSeconds:     timeoutSeconds,
 		GraceMillis:        int(e.opts.Grace / time.Millisecond),
 		StartedAt:          e.opts.Now(),
 		TranscriptPath:     e.st.RawLogPath(sess.ID, n),

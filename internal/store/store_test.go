@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/kshitijskumar/dom/internal/store"
 )
@@ -174,5 +175,84 @@ func TestLockSurvivesParentCloseAndFreesOnChildExit(t *testing.T) {
 			t.Fatal("lock not released after the child exited")
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestReadOutputUTF8Boundaries(t *testing.T) {
+	s := open(t)
+	sid, _ := store.NewSessionID()
+	s.CreateSession(sid)
+	s.PrepareTurn(sid, 1)
+
+	// Mix 1-byte ASCII, 2-byte (é), 3-byte (中), and 4-byte (🚀) runes.
+	text := "aé中🚀b" + strings.Repeat("é中🚀", 20) + "end"
+	if err := store.WriteFileAtomic(s.OutputPath(sid, 1), []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Test every page size from 4 up to 15 so 2-, 3-, and 4-byte runes land across boundaries.
+	for pageSize := 4; pageSize <= 15; pageSize++ {
+		var got strings.Builder
+		var off int64
+		for {
+			sl, err := s.ReadOutput(sid, 1, off, pageSize)
+			if err != nil {
+				t.Fatalf("pageSize=%d off=%d: %v", pageSize, off, err)
+			}
+			if !utf8.ValidString(sl.Content) {
+				t.Fatalf("pageSize=%d off=%d: invalid UTF-8 slice %q", pageSize, off, sl.Content)
+			}
+			if sl.NextOffset <= off && sl.Truncated {
+				t.Fatalf("pageSize=%d off=%d: no forward progress", pageSize, off)
+			}
+			got.WriteString(sl.Content)
+			if !sl.Truncated {
+				break
+			}
+			off = sl.NextOffset
+		}
+		if got.String() != text {
+			t.Fatalf("pageSize=%d: reassembled output differs", pageSize)
+		}
+	}
+
+	// Forward progress when max < rune length (e.g. max=2 on a 4-byte rune).
+	s.PrepareTurn(sid, 2)
+	emoji := "🚀ok"
+	if err := store.WriteFileAtomic(s.OutputPath(sid, 2), []byte(emoji), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sl, err := s.ReadOutput(sid, 2, 0, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sl.NextOffset != 2 || !sl.Truncated {
+		t.Fatalf("max<runeLen should still make forward progress: %+v", sl)
+	}
+
+	// Invalid UTF-8 bytes do not hang and reassemble byte-for-byte.
+	s.PrepareTurn(sid, 3)
+	raw := []byte{0xff, 0xfe, 'a', 0x80, 0x81, 'b', 0xc3, 0x28, 'c'}
+	if err := store.WriteFileAtomic(s.OutputPath(sid, 3), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var reassembled []byte
+	var off int64
+	for {
+		sl, err := s.ReadOutput(sid, 3, off, 3)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if sl.NextOffset <= off && sl.Truncated {
+			t.Fatalf("invalid UTF-8 made no progress at off=%d", off)
+		}
+		reassembled = append(reassembled, []byte(sl.Content)...)
+		if !sl.Truncated {
+			break
+		}
+		off = sl.NextOffset
+	}
+	if !bytes.Equal(reassembled, raw) {
+		t.Fatalf("invalid UTF-8 reassembly got %x, want %x", reassembled, raw)
 	}
 }

@@ -1,5 +1,5 @@
-// Command dom delegates turns to provider CLIs. This build exposes only the
-// internal detached runner entry point.
+// Command dom delegates turns to provider CLIs via a local stdio MCP server
+// and an internal detached turn runner.
 package main
 
 import (
@@ -7,6 +7,7 @@ import (
 	"os"
 
 	provideradapters "github.com/kshitijskumar/dom/internal/adapters"
+	"github.com/kshitijskumar/dom/internal/mcpserver"
 	"github.com/kshitijskumar/dom/internal/provider"
 	"github.com/kshitijskumar/dom/internal/runner"
 )
@@ -19,9 +20,14 @@ func main() {
 }
 
 func run(args []string) int {
-	if len(args) > 0 && args[0] == "_run-turn" {
-		return runner.Main(args[1:], adapters())
+	if len(args) > 0 {
+		switch args[0] {
+		case "mcp":
+			return mcpserver.Main(args[1:], adapters())
+		case "_run-turn":
+			return runner.Main(args[1:], adapters())
+		}
 	}
-	fmt.Fprintln(os.Stderr, "usage: dom (no public commands in this build)")
+	fmt.Fprintln(os.Stderr, "usage: dom mcp")
 	return 2
 }
