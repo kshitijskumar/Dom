@@ -91,15 +91,15 @@ var codexTiers = map[policy.Tier]codexTierSpec{
 }
 
 func (c *Codex) checkRequiredFlags(ctx context.Context, binary string, tier policy.Tier, allTiers bool) error {
-	topHelp, err := c.capCache.helpText(ctx, "codex --help", binary, "--help")
+	topHelp, err := c.capCache.probeOutput(ctx, "codex --help", binary, "--help")
 	if err != nil {
 		return err
 	}
-	execHelp, err := c.capCache.helpText(ctx, "codex exec --help", binary, "exec", "--help")
+	execHelp, err := c.capCache.probeOutput(ctx, "codex exec --help", binary, "exec", "--help")
 	if err != nil {
 		return err
 	}
-	resumeHelp, err := c.capCache.helpText(ctx, "codex exec resume --help", binary, "exec", "resume", "--help")
+	resumeHelp, err := c.capCache.probeOutput(ctx, "codex exec resume --help", binary, "exec", "resume", "--help")
 	if err != nil {
 		return err
 	}

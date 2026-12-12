@@ -16,17 +16,18 @@ type capKey struct {
 	path    string
 	modTime int64
 	size    int64
-	subcmd  string
+	args    string
 }
 
-// capabilityCache caches raw exit-0 --help output keyed by binary path,
-// modification time, file size, and subcommand. Execution errors are never cached.
+// capabilityCache caches raw exit-0 probe output (such as --help or --version)
+// keyed by binary path, modification time, file size, and probe arguments.
+// Execution errors are never cached.
 type capabilityCache struct {
 	mu      sync.Mutex
 	entries map[capKey]string
 }
 
-func (c *capabilityCache) helpText(ctx context.Context, label, binary string, probeArgs ...string) (string, error) {
+func (c *capabilityCache) probeOutput(ctx context.Context, label, binary string, probeArgs ...string) (string, error) {
 	st, err := os.Stat(binary)
 	if err != nil {
 		return "", err
@@ -35,7 +36,7 @@ func (c *capabilityCache) helpText(ctx context.Context, label, binary string, pr
 		path:    binary,
 		modTime: st.ModTime().UnixNano(),
 		size:    st.Size(),
-		subcmd:  strings.Join(probeArgs, "\x00"),
+		args:    strings.Join(probeArgs, "\x00"),
 	}
 	c.mu.Lock()
 	if c.entries != nil {

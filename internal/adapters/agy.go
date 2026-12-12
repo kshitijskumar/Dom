@@ -101,7 +101,7 @@ var agyTiers = map[policy.Tier]agyTierSpec{
 }
 
 func (a *Agy) checkRequiredFlags(ctx context.Context, binary string, tier policy.Tier, allTiers bool) error {
-	helpText, err := a.capCache.helpText(ctx, "agy --help", binary, "--help")
+	helpText, err := a.capCache.probeOutput(ctx, "agy --help", binary, "--help")
 	if err != nil {
 		return err
 	}
@@ -126,7 +126,7 @@ var (
 )
 
 func (a *Agy) checkMinVersion(ctx context.Context, binary string, min semver, purpose string, wrapTierErr bool) error {
-	out, err := a.capCache.helpText(ctx, "agy --version", binary, "--version")
+	out, err := a.capCache.probeOutput(ctx, "agy --version", binary, "--version")
 	if err != nil {
 		return err
 	}

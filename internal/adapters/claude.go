@@ -94,7 +94,7 @@ var claudeTiers = map[policy.Tier]claudeTierSpec{
 }
 
 func (c *Claude) checkRequiredFlags(ctx context.Context, binary string, tier policy.Tier, allTiers bool) error {
-	helpText, err := c.capCache.helpText(ctx, "claude --help", binary, "--help")
+	helpText, err := c.capCache.probeOutput(ctx, "claude --help", binary, "--help")
 	if err != nil {
 		return err
 	}
