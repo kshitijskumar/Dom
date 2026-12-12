@@ -161,7 +161,8 @@ type Delegate struct {
 	Model       string      `json:"model"`
 	Permissions policy.Tier `json:"permissions,omitempty"`
 	MaxChild    policy.Tier `json:"max_child,omitempty"`
-	Async       bool        `json:"async,omitempty"` // do not wait for the child
+	Async       bool        `json:"async,omitempty"`   // do not wait for the child
+	ViaMCP      bool        `json:"via_mcp,omitempty"` // delegate by spawning `domtest mcp` over stdio
 }
 
 // JSON encodes the script.

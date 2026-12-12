@@ -15,3 +15,11 @@ func TestRunTurnNeedsFlags(t *testing.T) {
 		t.Fatalf("got %d, want 2", got)
 	}
 }
+
+func TestRunMCPRejectsUnknownArgs(t *testing.T) {
+	for _, args := range [][]string{{"mcp", "--bogus"}, {"mcp", "extra"}} {
+		if got := run(args); got != 2 {
+			t.Errorf("run(%v) = %d, want 2", args, got)
+		}
+	}
+}

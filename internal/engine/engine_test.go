@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kshitijskumar/dom/internal/engine"
+	"github.com/kshitijskumar/dom/internal/errs"
 	"github.com/kshitijskumar/dom/internal/platform"
 	"github.com/kshitijskumar/dom/internal/policy"
 	"github.com/kshitijskumar/dom/internal/store"
@@ -191,4 +192,124 @@ func lastHeartbeat(t *testing.T, path string) int64 {
 		last = n
 	}
 	return last
+}
+
+func TestPerTurnTimeoutOverride(t *testing.T) {
+	e := testutil.NewEnv(t)
+
+	// Negative timeout rejected on StartSession.
+	if _, err := tryStart(e.Engine, e, "", sc{Final: "hi"}, func(r *engine.StartRequest) {
+		r.TimeoutSeconds = -1
+	}); errs.CodeOf(err) != errs.CodeInvalidRequest {
+		t.Fatalf("negative start timeout: got %v, want invalid_request", err)
+	}
+
+	// Short timeout triggers timed_out even though config default is 900s.
+	res := start(t, e, nil, "", sc{SleepMs: 5000, Final: "late"}, func(r *engine.StartRequest) {
+		r.TimeoutSeconds = 1
+	})
+	if res.Turn.TimeoutSeconds != 1 {
+		t.Fatalf("Turn.TimeoutSeconds = %d, want 1", res.Turn.TimeoutSeconds)
+	}
+	w := wait(t, e.Engine, res.Session.ID, res.Turn.TurnID)
+	if w.Turn.Status != store.StatusTimedOut {
+		t.Fatalf("status = %s, want timed_out", w.Turn.Status)
+	}
+
+	// ContinueSession timeout override and negative validation.
+	res2 := start(t, e, nil, "", sc{Final: "first"})
+	wait(t, e.Engine, res2.Session.ID, res2.Turn.TurnID)
+	if _, err := e.Engine.ContinueSession(ctx(), engine.ContinueRequest{
+		SessionID:      res2.Session.ID,
+		Prompt:         sc{Final: "second"}.JSON(),
+		TimeoutSeconds: -2,
+	}); errs.CodeOf(err) != errs.CodeInvalidRequest {
+		t.Fatalf("negative continue timeout: got %v, want invalid_request", err)
+	}
+	t2, err := e.Engine.ContinueSession(ctx(), engine.ContinueRequest{
+		SessionID:      res2.Session.ID,
+		Prompt:         sc{SleepMs: 5000, Final: "late2"}.JSON(),
+		TimeoutSeconds: 1,
+	})
+	if err != nil {
+		t.Fatalf("ContinueSession: %v", err)
+	}
+	if t2.TimeoutSeconds != 1 {
+		t.Fatalf("turn 2 TimeoutSeconds = %d, want 1", t2.TimeoutSeconds)
+	}
+	w2 := wait(t, e.Engine, res2.Session.ID, t2.TurnID)
+	if w2.Turn.Status != store.StatusTimedOut {
+		t.Fatalf("turn 2 status = %s, want timed_out", w2.Turn.Status)
+	}
+}
+
+func TestListSessionsFiltersAndOrdering(t *testing.T) {
+	base := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	now := base
+	e := testutil.NewEnv(t, func(o *testutil.Options) {
+		o.Now = func() time.Time { return now }
+	})
+
+	dirA := e.Dir("a")
+	dirB := e.Dir("b")
+
+	// Session 1: completed, dirA, label "alpha"
+	s1 := start(t, e, nil, dirA, sc{Final: "one"}, func(r *engine.StartRequest) { r.Label = "alpha" })
+	wait(t, e.Engine, s1.Session.ID, s1.Turn.TurnID)
+
+	// Session 2: failed, dirB, label "beta", later activity
+	now = base.Add(10 * time.Second)
+	s2 := start(t, e, nil, dirB, sc{Exit: 1}, func(r *engine.StartRequest) { r.Label = "beta" })
+	wait(t, e.Engine, s2.Session.ID, s2.Turn.TurnID)
+
+	// Session 3: completed, dirA, parent = s1, even later activity
+	now = base.Add(20 * time.Second)
+	childEng := e.NewEngine(testutil.Options{
+		Now: func() time.Time { return now },
+		Caller: map[string]string{
+			policy.EnvDepth:   "1",
+			policy.EnvParent:  s1.Session.ID,
+			policy.EnvCeiling: "read-only",
+		},
+	})
+	s3 := start(t, e, childEng, dirA, sc{Final: "child"}, func(r *engine.StartRequest) { r.Label = "alpha" })
+	wait(t, childEng, s3.Session.ID, s3.Turn.TurnID)
+
+	// Unfiltered: ordered by LastActivityAt desc (s3, s2, s1)
+	all, err := e.Engine.ListSessions(ctx(), engine.ListFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all) != 3 {
+		t.Fatalf("got %d sessions, want 3", len(all))
+	}
+	if all[0].Session.ID != s3.Session.ID || all[1].Session.ID != s2.Session.ID || all[2].Session.ID != s1.Session.ID {
+		t.Fatalf("order = [%s, %s, %s], want [%s, %s, %s]",
+			all[0].Session.ID, all[1].Session.ID, all[2].Session.ID,
+			s3.Session.ID, s2.Session.ID, s1.Session.ID)
+	}
+
+	// Filter by Status
+	failed, err := e.Engine.ListSessions(ctx(), engine.ListFilter{Status: store.StatusFailed})
+	if err != nil || len(failed) != 1 || failed[0].Session.ID != s2.Session.ID {
+		t.Fatalf("status filter: %+v %v", failed, err)
+	}
+
+	// Filter by Provider
+	none, err := e.Engine.ListSessions(ctx(), engine.ListFilter{Provider: "other"})
+	if err != nil || len(none) != 0 {
+		t.Fatalf("provider filter: %+v %v", none, err)
+	}
+
+	// Filter by ParentSessionID
+	children, err := e.Engine.ListSessions(ctx(), engine.ListFilter{ParentSessionID: s1.Session.ID})
+	if err != nil || len(children) != 1 || children[0].Session.ID != s3.Session.ID {
+		t.Fatalf("parent filter: %+v %v", children, err)
+	}
+
+	// Filter by Label + Cwd
+	labeled, err := e.Engine.ListSessions(ctx(), engine.ListFilter{Cwd: dirA, Label: "alpha"})
+	if err != nil || len(labeled) != 2 || labeled[0].Session.ID != s3.Session.ID || labeled[1].Session.ID != s1.Session.ID {
+		t.Fatalf("label+cwd filter: %+v %v", labeled, err)
+	}
 }

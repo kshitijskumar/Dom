@@ -27,8 +27,8 @@ const (
 
 // Holder identifies the turn holding a lock.
 type Holder struct {
-	SessionID string
-	TurnID    string
+	SessionID string `json:"session_id"`
+	TurnID    string `json:"turn_id"`
 }
 
 // Error is a coded error. Holder is set for session_busy and write_locked.
@@ -58,6 +58,8 @@ type FailureReason string
 const (
 	ReasonRunnerCrashed   FailureReason = "runner_crashed"
 	ReasonResumeBroken    FailureReason = "resume_broken"
+	ReasonAuthFailed      FailureReason = "auth_failed"
+	ReasonRateLimited     FailureReason = "rate_limited"
 	ReasonCLIError        FailureReason = "cli_error"
 	ReasonSpawnFailed     FailureReason = "spawn_failed"
 	ReasonCLIStartFailed  FailureReason = "cli_start_failed"

@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -269,15 +270,33 @@ loop:
 		resumeErr = r.parser.CheckResume(prevID)
 	}
 	r.mu.Unlock()
+	classify := func() errs.FailureReason {
+		reason := adapter.ClassifyFailure(code, tail, res)
+		if reason == errs.ReasonResumeBroken && prevID == "" {
+			return errs.ReasonCLIError
+		}
+		return reason
+	}
 	if code == 0 {
+		if res.ErrorDetail != "" {
+			return r.finish(store.StatusFailed, classify(), string(lastN([]byte(res.ErrorDetail), failureDetailMax)))
+		}
 		if resumeErr != nil {
 			return r.finish(store.StatusFailed, errs.ReasonResumeBroken, resumeErr.Error())
 		}
 		return r.finish(store.StatusCompleted, "", "")
 	}
-	reason := adapter.ClassifyFailure(code, tail, res)
-	tail = lastN(tail, failureDetailMax)
-	return r.finish(store.StatusFailed, reason, fmt.Sprintf("exit code %d: %s", code, tail))
+	reason := classify()
+	detail := string(tail)
+	if res.ErrorDetail != "" {
+		if detail == "" {
+			detail = res.ErrorDetail
+		} else if !strings.Contains(detail, res.ErrorDetail) {
+			detail = detail + "\n" + res.ErrorDetail
+		}
+	}
+	detailBytes := lastN([]byte(detail), failureDetailMax)
+	return r.finish(store.StatusFailed, reason, fmt.Sprintf("exit code %d: %s", code, detailBytes))
 }
 
 // lastN returns the final n bytes of b (all of it when shorter).

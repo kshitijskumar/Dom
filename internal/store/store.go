@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/kshitijskumar/dom/internal/errs"
 	"github.com/kshitijskumar/dom/internal/policy"
@@ -55,6 +56,7 @@ type Session struct {
 	Depth              int         `json:"depth"`
 	ParentSessionID    string      `json:"parent_session_id,omitempty"`
 	MaxChildPermission policy.Tier `json:"max_child_permission"`
+	DisableDelegation  bool        `json:"disable_delegation,omitempty"`
 	ProviderSessionID  string      `json:"provider_session_id,omitempty"`
 	TurnCount          int         `json:"turn_count"`
 	CreatedAt          time.Time   `json:"created_at"`
@@ -437,7 +439,9 @@ type OutputSlice struct {
 }
 
 // ReadOutput reads up to max bytes of output.txt from offset. A missing
-// output file reads as empty. Offsets are bytes and may split a UTF-8 rune.
+// output file reads as empty. When truncated, trailing incomplete UTF-8 runes
+// are trimmed so each slice ends on a valid rune boundary and consecutive
+// slices reassemble losslessly.
 func (s *Store) ReadOutput(sid string, n int, offset int64, max int) (OutputSlice, error) {
 	if !ValidSessionID(sid) || n < 1 {
 		return OutputSlice{}, ErrNotFound
@@ -469,6 +473,27 @@ func (s *Store) ReadOutput(sid string, n int, offset int64, max int) (OutputSlic
 	if _, err := f.ReadAt(buf, offset); err != nil && !errors.Is(err, io.EOF) {
 		return OutputSlice{}, err
 	}
-	next := offset + n64
+	if offset+int64(len(buf)) < total {
+		buf = trimIncompleteUTF8(buf)
+	}
+	next := offset + int64(len(buf))
 	return OutputSlice{Content: string(buf), NextOffset: next, TotalBytes: total, Truncated: next < total}, nil
+}
+
+// trimIncompleteUTF8 backs up past a trailing incomplete UTF-8 rune so
+// truncated slices never split a valid character. Returns buf unchanged if
+// trimming would make no forward progress (e.g. max < rune length) or if the
+// trailing bytes are not a UTF-8 lead sequence.
+func trimIncompleteUTF8(buf []byte) []byte {
+	n := len(buf)
+	for back := 1; back < utf8.UTFMax && back < n; back++ {
+		i := n - back
+		if utf8.RuneStart(buf[i]) {
+			if !utf8.FullRune(buf[i:]) {
+				return buf[:i]
+			}
+			return buf
+		}
+	}
+	return buf
 }

@@ -1,9 +1,11 @@
 //go:build darwin || linux
 
 // Package platform isolates the operating-system specific mechanisms the
-// engine relies on: user directories, detached process creation, process
-// group signalling and advisory file locks. A future platform_windows.go
-// supplies the same set of functions.
+// engine and adapters rely on: user directories, detached process creation,
+// process group signalling, advisory file locks, binary discovery
+// (BinarySearchDirs, ExecutableCandidates, IsExecutable), and single-argument
+// size limits (MaxArgBytes). A future platform_windows.go supplies the same
+// set of functions.
 package platform
 
 import (
@@ -12,6 +14,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"sort"
 	"syscall"
 )
 
@@ -130,3 +133,52 @@ func InheritedLocks(n int) []*os.File {
 	}
 	return files
 }
+
+// IsExecutable reports whether path exists, is not a directory, and has an
+// executable permission bit set.
+func IsExecutable(path string) bool {
+	st, err := os.Stat(path)
+	return err == nil && !st.IsDir() && st.Mode()&0o111 != 0
+}
+
+// ExecutableCandidates returns candidate executable paths for name inside dir.
+// On Unix this is simply dir/name; a Windows implementation can add .exe/.cmd.
+func ExecutableCandidates(dir, name string) []string {
+	return []string{filepath.Join(dir, name)}
+}
+
+// BinarySearchDirs returns fallback directories checked when a provider CLI is
+// not found on PATH (for example in GUI Desktop/IDE environments with minimal PATH).
+func BinarySearchDirs() []string {
+	var dirs []string
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		dirs = append(dirs,
+			filepath.Join(home, ".local", "bin"),
+			filepath.Join(home, ".npm-global", "bin"),
+			filepath.Join(home, ".nvm", "current", "bin"),
+		)
+		if matches, err := filepath.Glob(filepath.Join(home, ".nvm", "versions", "node", "*", "bin")); err == nil && len(matches) > 0 {
+			sort.Slice(matches, func(i, j int) bool {
+				return compareNodeVersionDir(matches[i], matches[j]) > 0
+			})
+			dirs = append(dirs, matches...)
+		}
+		dirs = append(dirs,
+			filepath.Join(home, "Library", "pnpm"),
+			filepath.Join(home, ".local", "share", "pnpm"),
+			filepath.Join(home, ".volta", "bin"),
+			filepath.Join(home, ".bun", "bin"),
+			filepath.Join(home, "bin"),
+		)
+	}
+	dirs = append(dirs,
+		"/opt/homebrew/bin",
+		"/usr/local/bin",
+		"/usr/bin",
+	)
+	return dirs
+}
+
+// MaxArgBytes returns the maximum safe byte length of a single CLI argument on
+// Unix platforms (below Linux's 128 KiB MAX_ARG_STRLEN).
+func MaxArgBytes() int { return 120 << 10 }

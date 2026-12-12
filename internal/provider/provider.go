@@ -32,7 +32,8 @@ type Adapter interface {
 	// r.ProviderSessionID is set. A tier the CLI cannot enforce is an error.
 	BuildCommand(r CommandRequest) (Command, error)
 	NewParser() OutputParser
-	// ClassifyFailure returns errs.ReasonResumeBroken or errs.ReasonCLIError.
+	// ClassifyFailure returns errs.ReasonResumeBroken, errs.ReasonAuthFailed,
+	// errs.ReasonRateLimited, or errs.ReasonCLIError.
 	ClassifyFailure(exitCode int, stderrTail []byte, r Result) errs.FailureReason
 }
 
@@ -67,6 +68,9 @@ type Result struct {
 	FinalMessage      string
 	ProviderSessionID string
 	Stats             *Stats
+	// ErrorDetail holds structured error text parsed from stdout JSON events.
+	// It is not written to output.txt.
+	ErrorDetail string
 }
 
 // Stats is optional usage information.
