@@ -486,10 +486,6 @@ func (h *handlers) getSession(ctx context.Context, _ *mcp.CallToolRequest, in Ge
 
 	turns := make([]TurnSummaryItem, 0, len(detail.Turns))
 	for _, t := range detail.Turns {
-		dur := t.DurationMs
-		if t.Status == store.StatusRunning {
-			dur = h.elapsedMs(t.StartedAt)
-		}
 		turns = append(turns, TurnSummaryItem{
 			TurnID:          t.TurnID,
 			TurnNumber:      t.TurnNumber,
@@ -497,7 +493,7 @@ func (h *handlers) getSession(ctx context.Context, _ *mcp.CallToolRequest, in Ge
 			EffectiveModel:  t.EffectiveModel,
 			EffectiveEffort: t.EffectiveEffort,
 			Permissions:     t.Permissions,
-			DurationMs:      dur,
+			DurationMs:      h.turnDurationMs(t),
 			FailureReason:   t.FailureReason,
 			Stats:           t.Stats,
 		})
@@ -559,10 +555,6 @@ func (h *handlers) turnResponseFromWait(w engine.WaitResult, advisory string) Tu
 }
 
 func (h *handlers) turnResponseFromTurn(t store.Turn, progress string, slice *store.OutputSlice, advisory string) TurnResponse {
-	dur := t.DurationMs
-	if t.Status == store.StatusRunning {
-		dur = h.elapsedMs(t.StartedAt)
-	}
 	resp := TurnResponse{
 		SessionID:          t.SessionID,
 		TurnID:             t.TurnID,
@@ -576,7 +568,7 @@ func (h *handlers) turnResponseFromTurn(t store.Turn, progress string, slice *st
 		ParentSessionID:    t.ParentSessionID,
 		Cwd:                t.Cwd,
 		Status:             t.Status,
-		DurationMs:         dur,
+		DurationMs:         h.turnDurationMs(t),
 		TranscriptPath:     t.TranscriptPath,
 		Stats:              t.Stats,
 		FailureReason:      t.FailureReason,
@@ -597,6 +589,13 @@ func (h *handlers) turnResponseFromTurn(t store.Turn, progress string, slice *st
 		}
 	}
 	return resp
+}
+
+func (h *handlers) turnDurationMs(t store.Turn) int64 {
+	if t.Status == store.StatusRunning {
+		return h.elapsedMs(t.StartedAt)
+	}
+	return t.DurationMs
 }
 
 func (h *handlers) elapsedMs(startedAt time.Time) int64 {
