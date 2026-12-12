@@ -69,7 +69,7 @@ type ListSessionsInput struct {
 	ParentSessionID string `json:"parent_session_id,omitempty" jsonschema:"Filter by parent session ID"`
 	Label           string `json:"label,omitempty" jsonschema:"Filter by exact session label"`
 	Limit           *int   `json:"limit,omitempty" jsonschema:"Maximum sessions to return (default 50, max 200)"`
-	Cursor          string `json:"cursor,omitempty" jsonschema:"Opaque pagination cursor from a previous list_sessions response"`
+	Cursor          string `json:"cursor,omitempty" jsonschema:"Opaque pagination cursor from a previous list_sessions response; sessions updated mid-walk move to the front and may be skipped in later pages"`
 }
 
 type GetSessionInput struct {
@@ -204,7 +204,7 @@ func (h *handlers) register(s *mcp.Server) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "list_sessions",
-		Description: "List sessions ordered by most recent activity first, with optional filters (cwd, status, provider, parent_session_id, label) and cursor pagination.",
+		Description: "List sessions ordered by most recent activity first, with optional filters (cwd, status, provider, parent_session_id, label) and cursor pagination. Sessions whose last_activity_at advances between pages move to the front and may be omitted from remaining pages.",
 		InputSchema: inputSchema[ListSessionsInput](),
 	}, h.listSessions)
 
