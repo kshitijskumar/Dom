@@ -11,6 +11,8 @@ import (
 	"github.com/kshitijskumar/dom/internal/store"
 )
 
+const codeInternalError errs.Code = "internal_error"
+
 // ErrorPayload is the structured JSON returned on pre-launch or invariant tool errors.
 type ErrorPayload struct {
 	Code            errs.Code    `json:"code"`
@@ -22,7 +24,7 @@ type ErrorPayload struct {
 func toolResult(payload any, isError bool) *mcp.CallToolResult {
 	raw, err := json.Marshal(payload)
 	if err != nil {
-		raw = []byte(fmt.Sprintf(`{"code":"internal_error","message":%q}`, err.Error()))
+		raw = []byte(fmt.Sprintf(`{"code":%q,"message":%q}`, codeInternalError, err.Error()))
 		isError = true
 	}
 	return &mcp.CallToolResult{
@@ -46,7 +48,7 @@ func domainError(err error) *mcp.CallToolResult {
 	if errors.As(err, &e) {
 		return toolError(e.Code, e.Message, e.Holder)
 	}
-	return toolError(errs.Code("internal_error"), err.Error(), nil)
+	return toolError(codeInternalError, err.Error(), nil)
 }
 
 func codeRemediationHint(code errs.Code, holder *errs.Holder) string {
