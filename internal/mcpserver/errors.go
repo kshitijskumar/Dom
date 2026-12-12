@@ -58,7 +58,7 @@ func codeRemediationHint(code errs.Code, holder *errs.Holder) string {
 	case errs.CodeUnknownProvider:
 		return "Specify a registered provider (claude, agy, or codex)."
 	case errs.CodeFullAccessOff:
-		return "Set allow_full_access = true in ~/.config/dom/config.toml to enable full-access, or use read-only or workspace-write."
+		return "Set allow_full_access = true in ~/.config/dom/config.toml and restart the dom MCP server to enable full-access, or use read-only or workspace-write."
 	case errs.CodeAboveCeiling:
 		return "Lower permissions or max_child_permission to stay within the inherited caller permission ceiling."
 	case errs.CodeDepthExceeded:
@@ -74,7 +74,7 @@ func codeRemediationHint(code errs.Code, holder *errs.Holder) string {
 		}
 		return "Call wait_turn to wait for the active turn or cancel_turn to stop it before continuing this session."
 	case errs.CodeBinaryNotFound:
-		return "Install the provider CLI on PATH or set [providers.<name>].binary in ~/.config/dom/config.toml."
+		return "Install the provider CLI on PATH or set [providers.<name>].binary in ~/.config/dom/config.toml and restart the dom MCP server."
 	case errs.CodeTierUnsupported:
 		return "Use a supported permission tier (e.g. read-only or workspace-write) or upgrade the provider CLI."
 	case errs.CodeNoProviderSession:
