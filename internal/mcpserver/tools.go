@@ -357,7 +357,7 @@ func (h *handlers) cancelTurn(ctx context.Context, _ *mcp.CallToolRequest, in Ca
 		TurnID:    tid,
 		NoCascade: noCascade,
 	})
-	if err != nil {
+	if err != nil && len(res.Turns) == 0 {
 		return domainError(err), nil, nil
 	}
 	out := CancelTurnResponse{
