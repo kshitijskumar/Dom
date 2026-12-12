@@ -6,12 +6,13 @@ import (
 	"fmt"
 	"os"
 
+	provideradapters "github.com/kshitijskumar/dom/internal/adapters"
 	"github.com/kshitijskumar/dom/internal/provider"
 	"github.com/kshitijskumar/dom/internal/runner"
 )
 
 // adapters returns the registered provider adapters.
-func adapters() provider.Registry { return provider.Registry{} }
+func adapters() provider.Registry { return provideradapters.DefaultRegistry() }
 
 func main() {
 	os.Exit(run(os.Args[1:]))

@@ -58,6 +58,8 @@ type FailureReason string
 const (
 	ReasonRunnerCrashed   FailureReason = "runner_crashed"
 	ReasonResumeBroken    FailureReason = "resume_broken"
+	ReasonAuthFailed      FailureReason = "auth_failed"
+	ReasonRateLimited     FailureReason = "rate_limited"
 	ReasonCLIError        FailureReason = "cli_error"
 	ReasonSpawnFailed     FailureReason = "spawn_failed"
 	ReasonCLIStartFailed  FailureReason = "cli_start_failed"

@@ -168,3 +168,34 @@ func TestContinueByOwnParentKeepsSessionValues(t *testing.T) {
 		t.Fatalf("%v", last.Env)
 	}
 }
+
+func TestDisableDelegationPersistsAcrossContinue(t *testing.T) {
+	e := testutil.NewEnv(t)
+	rec := tempFile(t)
+	r := start(t, e, nil, "", sc{Record: rec}, func(q *engine.StartRequest) {
+		q.DisableDelegation = true
+	})
+	wait(t, e.Engine, r.Session.ID, r.Turn.TurnID)
+
+	turn2, err := e.Engine.ContinueSession(ctx(), engine.ContinueRequest{
+		SessionID: r.Session.ID,
+		Prompt:    sc{Record: rec}.JSON(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wait(t, e.Engine, r.Session.ID, turn2.TurnID)
+
+	recs := records(t, rec)
+	if len(recs) != 2 {
+		t.Fatalf("expected 2 records, got %d", len(recs))
+	}
+	for i, inv := range recs {
+		if inv.Env["DOM_DEPTH"] != "1" {
+			t.Errorf("turn %d DOM_DEPTH = %q, want 1", i+1, inv.Env["DOM_DEPTH"])
+		}
+		if !strings.Contains(strings.Join(inv.Args, " "), "--delegation false") {
+			t.Errorf("turn %d args %v, want --delegation false", i+1, inv.Args)
+		}
+	}
+}

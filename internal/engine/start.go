@@ -32,6 +32,7 @@ type StartRequest struct {
 	Effort             policy.Effort
 	Permissions        policy.Tier // zero = read-only
 	MaxChildPermission policy.Tier // zero = the session's own tier
+	DisableDelegation  bool
 }
 
 // ContinueRequest sends a follow-up turn to an existing session.
@@ -130,6 +131,7 @@ func (e *Engine) StartSession(ctx context.Context, req StartRequest) (StartResul
 		Depth:              caller.Depth + 1,
 		ParentSessionID:    caller.ParentSessionID,
 		MaxChildPermission: ceiling,
+		DisableDelegation:  req.DisableDelegation,
 		CreatedAt:          now,
 		LastActivityAt:     now,
 	}
@@ -287,7 +289,7 @@ func (e *Engine) launchTurn(l launchSpec) (store.Turn, error) {
 		ProviderSessionID: sess.ProviderSessionID,
 		Effort:            l.effective,
 		Permissions:       l.tier,
-		AllowDelegation:   depth < e.cfg.MaxDepth,
+		AllowDelegation:   !sess.DisableDelegation && depth < e.cfg.MaxDepth,
 	})
 	if err != nil {
 		code := errs.CodeSpawnFailed

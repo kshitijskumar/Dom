@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -17,31 +18,52 @@ import (
 	"github.com/kshitijskumar/dom/internal/testutil/fakeprovider"
 )
 
+type cachedBinary struct {
+	once sync.Once
+	dir  string
+	path string
+	err  error
+}
+
 var (
-	buildOnce sync.Once
-	buildDir  string
-	buildPath string
-	buildErr  error
+	builtMu sync.Mutex
+	built   = map[string]*cachedBinary{}
 )
+
+// BuildBinary builds pkg once per test process into a temp directory and
+// returns the executable path. Call Cleanup from TestMain to remove temp dirs.
+func BuildBinary(t testing.TB, name, pkg string) string {
+	t.Helper()
+	key := name + "\x00" + pkg
+	builtMu.Lock()
+	entry, ok := built[key]
+	if !ok {
+		entry = &cachedBinary{}
+		built[key] = entry
+	}
+	builtMu.Unlock()
+
+	entry.once.Do(func() {
+		entry.dir, entry.err = os.MkdirTemp("", name+"-bin-")
+		if entry.err != nil {
+			return
+		}
+		entry.path = filepath.Join(entry.dir, name)
+		cmd := exec.Command("go", "build", "-o", entry.path, pkg)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			entry.err = &buildFailure{err: err, out: string(out)}
+		}
+	})
+	if entry.err != nil {
+		t.Fatalf("build %s: %v", name, entry.err)
+	}
+	return entry.path
+}
 
 // BuildDomtest builds the test binary once per test process.
 func BuildDomtest(t testing.TB) string {
 	t.Helper()
-	buildOnce.Do(func() {
-		buildDir, buildErr = os.MkdirTemp("", "domtest-bin-")
-		if buildErr != nil {
-			return
-		}
-		buildPath = filepath.Join(buildDir, "domtest")
-		cmd := exec.Command("go", "build", "-o", buildPath, "github.com/kshitijskumar/dom/internal/testutil/domtest")
-		if out, err := cmd.CombinedOutput(); err != nil {
-			buildErr = &buildFailure{err: err, out: string(out)}
-		}
-	})
-	if buildErr != nil {
-		t.Fatalf("build domtest: %v", buildErr)
-	}
-	return buildPath
+	return BuildBinary(t, "domtest", "github.com/kshitijskumar/dom/internal/testutil/domtest")
 }
 
 type buildFailure struct {
@@ -51,11 +73,40 @@ type buildFailure struct {
 
 func (b *buildFailure) Error() string { return b.err.Error() + "\n" + b.out }
 
-// Cleanup removes the built binary; call it from TestMain.
+// Cleanup removes all built test binaries; call it from TestMain.
 func Cleanup() {
-	if buildDir != "" {
-		os.RemoveAll(buildDir)
+	builtMu.Lock()
+	defer builtMu.Unlock()
+	for _, entry := range built {
+		if entry.dir != "" {
+			os.RemoveAll(entry.dir)
+		}
 	}
+}
+
+// IsolateXDG configures isolated XDG_CONFIG_HOME / XDG_DATA_HOME directories,
+// clears inherited DOM_* variables, and creates a canonical working directory.
+func IsolateXDG(t testing.TB) (root, cwd string) {
+	t.Helper()
+	root = t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(root, "config"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(root, "data"))
+	// The test process may itself run inside a dom turn.
+	for _, kv := range os.Environ() {
+		if k, _, _ := strings.Cut(kv, "="); strings.HasPrefix(k, "DOM_") {
+			t.Setenv(k, "")
+			os.Unsetenv(k)
+		}
+	}
+	workDir := filepath.Join(root, "work")
+	if err := os.MkdirAll(workDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cwd, err := filepath.EvalSymlinks(workDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return root, cwd
 }
 
 // Options customises NewEnv.
@@ -88,32 +139,8 @@ func NewEnv(t testing.TB, mut ...func(*Options)) *Env {
 		m(&o)
 	}
 	bin := BuildDomtest(t)
-	root := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(root, "config"))
-	t.Setenv("XDG_DATA_HOME", filepath.Join(root, "data"))
-	// The test process may itself run inside a dom turn.
-	for _, kv := range os.Environ() {
-		if k, _, _ := strings.Cut(kv, "="); strings.HasPrefix(k, "DOM_") {
-			t.Setenv(k, "")
-			os.Unsetenv(k)
-		}
-	}
-	cfgDir := filepath.Join(root, "config", "dom")
-	if err := os.MkdirAll(cfgDir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	cfg := o.ConfigExtra + "\n[providers.fake]\nbinary = " + quote(bin) + "\n"
-	cfgPath := filepath.Join(cfgDir, "config.toml")
-	if err := os.WriteFile(cfgPath, []byte(cfg), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Join(root, "work"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	cwd, err := filepath.EvalSymlinks(filepath.Join(root, "work"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	root, cwd := IsolateXDG(t)
+	cfgPath := WriteProviderConfig(t, root, o.ConfigExtra, map[string]string{"fake": bin})
 	e := &Env{T: t, Domtest: bin, Config: cfgPath, Data: filepath.Join(root, "data", "dom"), Cwd: cwd,
 		Adapter: &fakeprovider.Adapter{RefuseFullAccess: o.RefuseFullAccess}}
 	e.Engine = e.NewEngine(o)
@@ -128,6 +155,35 @@ func NewEnv(t testing.TB, mut ...func(*Options)) *Env {
 		}
 	})
 	return e
+}
+
+// WriteProviderConfig writes <root>/config/dom/config.toml with extra header
+// lines followed by [providers.<name>] binary entries.
+func WriteProviderConfig(t testing.TB, root, extra string, binaries map[string]string) string {
+	t.Helper()
+	cfgDir := filepath.Join(root, "config", "dom")
+	if err := os.MkdirAll(cfgDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	if extra != "" {
+		b.WriteString(extra)
+		b.WriteString("\n")
+	}
+	names := make([]string, 0, len(binaries))
+	for name := range binaries {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		b.WriteString("[providers." + name + "]\n")
+		b.WriteString("binary = " + quote(binaries[name]) + "\n")
+	}
+	cfgPath := filepath.Join(cfgDir, "config.toml")
+	if err := os.WriteFile(cfgPath, []byte(b.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return cfgPath
 }
 
 func quote(s string) string { return `"` + strings.ReplaceAll(s, `\`, `\\`) + `"` }
