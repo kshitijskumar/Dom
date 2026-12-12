@@ -11,10 +11,7 @@ import (
 	"time"
 
 	"github.com/kshitijskumar/dom/internal/platform"
-	"github.com/kshitijskumar/dom/internal/policy"
 )
-
-const effortXHigh = policy.Effort("xhigh")
 
 var defaultProbeTimeout = 5 * time.Second
 
@@ -95,11 +92,4 @@ func checkReadyAuth(ctx context.Context, name, override, loginHint string, findB
 		return nil, fmt.Errorf("%s is not authenticated (exit %d: %s); run `%s`", name, code, detail, loginHint)
 	}
 	return stdout, nil
-}
-
-func checkSameID(kind, prevID, gotID string) error {
-	if gotID == "" || gotID == prevID {
-		return nil
-	}
-	return fmt.Errorf("expected %s %q, got %q", kind, prevID, gotID)
 }
