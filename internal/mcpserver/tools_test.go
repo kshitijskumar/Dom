@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"testing"
 	"time"
 
@@ -116,5 +117,62 @@ func TestWaitAndRespondNonContextError(t *testing.T) {
 	ep := decodeHandlerText[ErrorPayload](t, res)
 	if ep.Code != errs.CodeNotFound {
 		t.Fatalf("code = %s, want not_found", ep.Code)
+	}
+}
+
+func TestListSessionsCursorTieBreak(t *testing.T) {
+	env := testutil.NewEnv(t)
+	st, err := store.Open(env.Data)
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	sameTime := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	ids := make([]string, 3)
+	for i := range ids {
+		id, err := store.NewSessionID()
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[i] = id
+		if err := st.CreateSession(id); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.SaveSession(store.Session{
+			ID:             id,
+			Cwd:            env.Cwd,
+			Provider:       fakeprovider.Name,
+			Model:          "fake-model-fast",
+			CreatedAt:      sameTime,
+			LastActivityAt: sameTime,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	slices.Sort(ids)
+
+	h := &handlers{eng: env.Engine, now: time.Now}
+	limit := 1
+	var got []string
+	cursor := ""
+	for page := 0; page < 5; page++ {
+		res, _, err := h.listSessions(context.Background(), nil, ListSessionsInput{
+			Limit:  &limit,
+			Cursor: cursor,
+		})
+		if err != nil || res.IsError {
+			t.Fatalf("page %d failed: err=%v res=%+v", page, err, res)
+		}
+		ls := decodeHandlerText[ListSessionsResponse](t, res)
+		for _, item := range ls.Sessions {
+			got = append(got, item.SessionID)
+		}
+		if ls.NextCursor == "" {
+			break
+		}
+		cursor = ls.NextCursor
+	}
+	want := []string{ids[2], ids[1], ids[0]}
+	if !slices.Equal(got, want) {
+		t.Fatalf("tie-break paginated order = %v, want %v", got, want)
 	}
 }
