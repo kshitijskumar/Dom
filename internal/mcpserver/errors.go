@@ -66,12 +66,12 @@ func codeRemediationHint(code errs.Code, holder *errs.Holder) string {
 	case errs.CodeDepthExceeded:
 		return "Maximum delegation depth reached; complete the remaining work directly instead of delegating further."
 	case errs.CodeWriteLocked:
-		if holder != nil && (holder.SessionID != "" || holder.TurnID != "") {
+		if hasHolder(holder) {
 			return fmt.Sprintf("Wait for holding turn %s (session %s) with wait_turn, cancel it with cancel_turn, use read-only permissions, or run in a separate git worktree.", holder.TurnID, holder.SessionID)
 		}
 		return "Wait for the active write turn in this directory to finish, use read-only permissions, or run in a separate git worktree."
 	case errs.CodeSessionBusy:
-		if holder != nil && (holder.SessionID != "" || holder.TurnID != "") {
+		if hasHolder(holder) {
 			return fmt.Sprintf("Session %s already has active turn %s; call wait_turn to wait for it or cancel_turn to stop it before continuing.", holder.SessionID, holder.TurnID)
 		}
 		return "Call wait_turn to wait for the active turn or cancel_turn to stop it before continuing this session."
@@ -92,6 +92,10 @@ func codeRemediationHint(code errs.Code, holder *errs.Holder) string {
 	default:
 		return "Check the error message and server logs on stderr for details."
 	}
+}
+
+func hasHolder(h *errs.Holder) bool {
+	return h != nil && (h.SessionID != "" || h.TurnID != "")
 }
 
 func turnFailureHint(status store.TurnStatus, reason errs.FailureReason) string {
