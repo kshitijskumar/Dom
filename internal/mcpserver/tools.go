@@ -374,7 +374,7 @@ func (h *handlers) cancelTurn(ctx context.Context, _ *mcp.CallToolRequest, in Ca
 			out.Descendants = append(out.Descendants, h.turnResponseFromTurn(d, "", nil, ""))
 		}
 	}
-	return toolResult(out, false), nil, nil
+	return toolResult(out, err != nil), nil, nil
 }
 
 func (h *handlers) listSessions(ctx context.Context, _ *mcp.CallToolRequest, in ListSessionsInput) (*mcp.CallToolResult, any, error) {
