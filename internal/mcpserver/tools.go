@@ -518,7 +518,7 @@ func (h *handlers) getSession(ctx context.Context, _ *mcp.CallToolRequest, in Ge
 		Session: detail.Session,
 		Turns:   turns,
 	}
-	if turnNum == 0 || turnNum > len(detail.Turns) {
+	if turnNum == 0 {
 		return toolResult(resp, false), nil, nil
 	}
 
