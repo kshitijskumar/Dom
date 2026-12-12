@@ -1032,3 +1032,135 @@ func TestStdoutPurity(t *testing.T) {
 		}
 	}
 }
+
+// 12. allow_delegation mapping and parameter bounds validation.
+func TestAllowDelegationAndInputBounds(t *testing.T) {
+	env := newFakeMCPEnv(t, "")
+	rec := filepath.Join(env.root, "delegation-rec.jsonl")
+
+	// Start with allow_delegation: false -> DisableDelegation=true and --delegation false.
+	rDisabled := callTool(t, env.session, "start_session", map[string]any{
+		"prompt":           sc{Final: "no-delegate", Record: rec}.JSON(),
+		"model":            "fake-fast",
+		"allow_delegation": false,
+	})
+	if rDisabled.IsError {
+		t.Fatalf("allow_delegation=false failed: %+v", rDisabled.Content)
+	}
+	tDisabled := decodeText[mcpserver.TurnResponse](t, rDisabled)
+	gsDisabled := decodeText[mcpserver.GetSessionResponse](t, callTool(t, env.session, "get_session", map[string]any{
+		"session_id": tDisabled.SessionID,
+	}))
+	if !gsDisabled.Session.DisableDelegation {
+		t.Fatalf("expected DisableDelegation=true, got false")
+	}
+
+	// Start with allow_delegation: true -> DisableDelegation=false and --delegation true.
+	rEnabled := callTool(t, env.session, "start_session", map[string]any{
+		"prompt":           sc{Final: "yes-delegate", Record: rec}.JSON(),
+		"model":            "fake-fast",
+		"allow_delegation": true,
+	})
+	if rEnabled.IsError {
+		t.Fatalf("allow_delegation=true failed: %+v", rEnabled.Content)
+	}
+	tEnabled := decodeText[mcpserver.TurnResponse](t, rEnabled)
+	gsEnabled := decodeText[mcpserver.GetSessionResponse](t, callTool(t, env.session, "get_session", map[string]any{
+		"session_id": tEnabled.SessionID,
+	}))
+	if gsEnabled.Session.DisableDelegation {
+		t.Fatalf("expected DisableDelegation=false, got true")
+	}
+
+	// Verify recorded CLI flags for both invocations.
+	rawRec, err := os.ReadFile(rec)
+	if err != nil {
+		t.Fatalf("read record: %v", err)
+	}
+	recLines := strings.Split(strings.TrimSpace(string(rawRec)), "\n")
+	if len(recLines) != 2 {
+		t.Fatalf("expected 2 recorded invocations, got %d", len(recLines))
+	}
+	for i, wantVal := range []string{"false", "true"} {
+		var inv fakeprovider.Invocation
+		if err := json.Unmarshal([]byte(recLines[i]), &inv); err != nil {
+			t.Fatalf("unmarshal record %d: %v", i, err)
+		}
+		idx := slices.Index(inv.Args, "--delegation")
+		if idx < 0 || idx+1 >= len(inv.Args) || inv.Args[idx+1] != wantVal {
+			t.Fatalf("invocation %d args = %v, want --delegation %s", i, inv.Args, wantVal)
+		}
+	}
+
+	// Table-driven bounds and target validation cases.
+	for _, tc := range []struct {
+		name     string
+		tool     string
+		args     map[string]any
+		wantCode errs.Code
+	}{
+		{
+			name:     "get_session_turn_number_zero",
+			tool:     "get_session",
+			args:     map[string]any{"session_id": tDisabled.SessionID, "turn_number": 0},
+			wantCode: errs.CodeInvalidRequest,
+		},
+		{
+			name:     "get_session_turn_number_out_of_range",
+			tool:     "get_session",
+			args:     map[string]any{"session_id": tDisabled.SessionID, "turn_number": 99},
+			wantCode: errs.CodeNotFound,
+		},
+		{
+			name:     "get_session_negative_max_bytes",
+			tool:     "get_session",
+			args:     map[string]any{"session_id": tDisabled.SessionID, "max_bytes": -1},
+			wantCode: errs.CodeInvalidRequest,
+		},
+		{
+			name:     "list_sessions_limit_zero",
+			tool:     "list_sessions",
+			args:     map[string]any{"limit": 0},
+			wantCode: errs.CodeInvalidRequest,
+		},
+		{
+			name:     "wait_turn_mismatched_session_and_turn_id",
+			tool:     "wait_turn",
+			args:     map[string]any{"session_id": tDisabled.SessionID, "turn_id": tEnabled.TurnID},
+			wantCode: errs.CodeInvalidRequest,
+		},
+		{
+			name:     "wait_turn_malformed_turn_id",
+			tool:     "wait_turn",
+			args:     map[string]any{"turn_id": "not-a-turn-id"},
+			wantCode: errs.CodeInvalidRequest,
+		},
+		{
+			name:     "cancel_turn_missing_target",
+			tool:     "cancel_turn",
+			args:     map[string]any{},
+			wantCode: errs.CodeInvalidRequest,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res := callTool(t, env.session, tc.tool, tc.args)
+			if !res.IsError {
+				t.Fatalf("expected isError=true, got false: %+v", res.Content)
+			}
+			ep := decodeText[mcpserver.ErrorPayload](t, res)
+			if ep.Code != tc.wantCode {
+				t.Fatalf("code = %s, want %s (msg=%q)", ep.Code, tc.wantCode, ep.Message)
+			}
+		})
+	}
+
+	// list_sessions limit > 200 clamps silently and succeeds.
+	rClamped := callTool(t, env.session, "list_sessions", map[string]any{"limit": 500})
+	if rClamped.IsError {
+		t.Fatalf("list_sessions limit=500 failed: %+v", rClamped.Content)
+	}
+	ls := decodeText[mcpserver.ListSessionsResponse](t, rClamped)
+	if len(ls.Sessions) != 2 {
+		t.Fatalf("expected 2 sessions with limit=500, got %d", len(ls.Sessions))
+	}
+}
