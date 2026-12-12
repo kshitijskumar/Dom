@@ -619,20 +619,13 @@ func truncationHint(sessionID string, turnNumber int, nextOffset int64) string {
 }
 
 func resolveWaitSeconds(req *int, configDefault, minSecs int) (int, error) {
+	v := configDefault
 	if req != nil {
 		if *req < 0 {
 			return 0, errs.New(errs.CodeInvalidRequest, "wait_seconds must not be negative")
 		}
-		v := *req
-		if v < minSecs {
-			v = minSecs
-		}
-		if v > maxWaitSeconds {
-			v = maxWaitSeconds
-		}
-		return v, nil
+		v = *req
 	}
-	v := configDefault
 	if v < minSecs {
 		v = minSecs
 	}
