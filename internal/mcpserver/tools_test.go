@@ -8,6 +8,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/kshitijskumar/dom/internal/errs"
 	"github.com/kshitijskumar/dom/internal/store"
 	"github.com/kshitijskumar/dom/internal/testutil"
 	"github.com/kshitijskumar/dom/internal/testutil/fakeprovider"
@@ -93,5 +94,27 @@ func TestCancelTurnPartialResultOnError(t *testing.T) {
 	cr := decodeHandlerText[CancelTurnResponse](t, cancelRes)
 	if cr.Turn.SessionID != started.SessionID || cr.Turn.TurnID != started.TurnID {
 		t.Fatalf("expected partial result for %s/%s, got %+v", started.SessionID, started.TurnID, cr)
+	}
+}
+
+func TestWaitAndRespondNonContextError(t *testing.T) {
+	env := testutil.NewEnv(t)
+	h := &handlers{eng: env.Engine, now: time.Now}
+
+	// Non-existent session causes WaitTurn to fail with not_found while ctx is live;
+	// waitAndRespond must return domainError instead of a stale running handle.
+	missingTurn := store.Turn{
+		SessionID:  "s_00000000000000000000000000",
+		TurnID:     "s_00000000000000000000000000-1",
+		TurnNumber: 1,
+		Status:     store.StatusRunning,
+	}
+	res := h.waitAndRespond(context.Background(), missingTurn, 5, "")
+	if !res.IsError {
+		t.Fatalf("expected isError=true on non-context WaitTurn error, got false: %+v", res.Content)
+	}
+	ep := decodeHandlerText[ErrorPayload](t, res)
+	if ep.Code != errs.CodeNotFound {
+		t.Fatalf("code = %s, want not_found", ep.Code)
 	}
 }
