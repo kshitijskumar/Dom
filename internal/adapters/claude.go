@@ -94,10 +94,6 @@ var claudeTiers = map[policy.Tier]claudeTierSpec{
 }
 
 func (c *Claude) checkRequiredFlags(ctx context.Context, binary string, tier policy.Tier, allTiers bool) error {
-	helpText, err := c.capCache.probeOutput(ctx, "claude --help", binary, "--help")
-	if err != nil {
-		return err
-	}
 	required := append([]string(nil), claudeBaseRequiredFlags...)
 	if allTiers {
 		for _, t := range []policy.Tier{policy.ReadOnly, policy.WorkspaceWrite} {
@@ -106,10 +102,7 @@ func (c *Claude) checkRequiredFlags(ctx context.Context, binary string, tier pol
 	} else {
 		required = append(required, claudeTiers[tier].extraRequiredFlags...)
 	}
-	if missing := missingFlags(helpText, required...); len(missing) > 0 {
-		return errUnsupportedFlags("claude", binary, missing, "upgrade Claude Code (`claude update`)")
-	}
-	return nil
+	return c.capCache.checkHelpFlags(ctx, "claude", binary, "upgrade Claude Code (`claude update`)", required)
 }
 
 func (c *Claude) CheckReady(ctx context.Context, binary string) error {

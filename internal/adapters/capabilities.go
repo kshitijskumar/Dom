@@ -62,6 +62,17 @@ func (c *capabilityCache) probeOutput(ctx context.Context, label, binary string,
 	return text, nil
 }
 
+func (c *capabilityCache) checkHelpFlags(ctx context.Context, providerName, binary, upgradeHint string, required []string) error {
+	helpText, err := c.probeOutput(ctx, providerName+" --help", binary, "--help")
+	if err != nil {
+		return err
+	}
+	if missing := missingFlags(helpText, required...); len(missing) > 0 {
+		return errUnsupportedFlags(providerName, binary, missing, upgradeHint)
+	}
+	return nil
+}
+
 func errUnsupportedFlags(providerName, binary string, missing []string, upgradeHint string) error {
 	return fmt.Errorf("%s binary %q lacks required flags (%s); %s or select another provider/permission tier: %w",
 		providerName, binary, strings.Join(missing, ", "), upgradeHint, provider.ErrTierUnsupported)

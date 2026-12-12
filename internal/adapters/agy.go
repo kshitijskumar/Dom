@@ -101,10 +101,6 @@ var agyTiers = map[policy.Tier]agyTierSpec{
 }
 
 func (a *Agy) checkRequiredFlags(ctx context.Context, binary string, tier policy.Tier, allTiers bool) error {
-	helpText, err := a.capCache.probeOutput(ctx, "agy --help", binary, "--help")
-	if err != nil {
-		return err
-	}
 	required := append([]string(nil), agyBaseRequiredFlags...)
 	if allTiers {
 		for _, t := range []policy.Tier{policy.ReadOnly, policy.WorkspaceWrite} {
@@ -113,10 +109,7 @@ func (a *Agy) checkRequiredFlags(ctx context.Context, binary string, tier policy
 	} else {
 		required = append(required, agyTiers[tier].extraRequiredFlags...)
 	}
-	if missing := missingFlags(helpText, required...); len(missing) > 0 {
-		return errUnsupportedFlags("agy", binary, missing, "upgrade Antigravity CLI (`agy update`)")
-	}
-	return nil
+	return a.capCache.checkHelpFlags(ctx, "agy", binary, "upgrade Antigravity CLI (`agy update`)", required)
 }
 
 var (
