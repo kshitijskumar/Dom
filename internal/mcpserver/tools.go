@@ -312,13 +312,17 @@ func (h *handlers) continueSession(ctx context.Context, _ *mcp.CallToolRequest, 
 
 func (h *handlers) waitAndRespond(ctx context.Context, turn store.Turn, waitSecs int, advisory string) *mcp.CallToolResult {
 	if waitSecs > 0 {
-		if w, err := h.eng.WaitTurn(ctx, engine.WaitRequest{
+		w, err := h.eng.WaitTurn(ctx, engine.WaitRequest{
 			SessionID:   turn.SessionID,
 			TurnID:      turn.TurnID,
 			WaitSeconds: waitSecs,
-		}); err == nil {
+		})
+		if err == nil {
 			resp := h.turnResponseFromWait(w, advisory)
 			return toolResult(resp, isTurnError(w.Turn.Status))
+		}
+		if ctx.Err() == nil {
+			return domainError(err)
 		}
 	}
 	resp := h.turnResponseFromTurn(turn, h.eng.LoadProgress(turn.SessionID, turn.TurnNumber), nil, advisory)
