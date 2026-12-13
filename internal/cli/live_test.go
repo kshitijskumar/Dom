@@ -3,7 +3,6 @@
 package cli_test
 
 import (
-	"bytes"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -35,18 +34,8 @@ func TestLiveInstallDoctorUninstall(t *testing.T) {
 				env = append(env, kv)
 			}
 		}
-		cmd := exec.Command(name, args...)
-		cmd.Env = append(env, "HOME="+home)
-		var out bytes.Buffer
-		cmd.Stdout, cmd.Stderr = &out, &out
-		err := cmd.Run()
-		code := 0
-		if ee, ok := err.(*exec.ExitError); ok {
-			code = ee.ExitCode()
-		} else if err != nil {
-			t.Fatal(err)
-		}
-		return out.String(), code
+		r := runCmd(t, root, append(env, "HOME="+home), name, args...)
+		return r.out + r.err, r.code
 	}
 
 	if out, code := run(dom, "install", "--claude", "--agy"); code != 0 {
