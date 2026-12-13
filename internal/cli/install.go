@@ -127,11 +127,11 @@ func installMCP(r *report, h harness, reg provider.Registry, cfg config.Config, 
 		return true
 	}
 	if found && h.replace {
-		if !runStep(r, h, bin, h.removeArgs) {
+		if !runStep(r, bin, h.removeArgs) {
 			return false
 		}
 	}
-	if !runStep(r, h, bin, h.addArgs(domPath)) {
+	if !runStep(r, bin, h.addArgs(domPath)) {
 		if found && h.replace {
 			r.say("the old registration was removed; rerun dom install")
 		}
@@ -141,7 +141,7 @@ func installMCP(r *report, h harness, reg provider.Registry, cfg config.Config, 
 }
 
 // runStep prints an argv and, unless dry-running, runs it.
-func runStep(r *report, h harness, bin string, args []string) bool {
+func runStep(r *report, bin string, args []string) bool {
 	line := argvString(bin, args)
 	if r.dry {
 		r.say("mcp: would run %s", line)
@@ -264,7 +264,7 @@ func uninstallMCP(r *report, h harness, reg provider.Registry, cfg config.Config
 		r.fail("mcp: %s CLI not found: %v", h.name, err)
 		return
 	}
-	runStep(r, h, bin, h.removeArgs)
+	runStep(r, bin, h.removeArgs)
 }
 
 func uninstallSkill(r *report, h harness) {
