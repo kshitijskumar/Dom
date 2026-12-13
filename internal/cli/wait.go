@@ -97,8 +97,8 @@ func runWait(args []string, reg provider.Registry) int {
 		if !turnCopy.Status.Terminal() {
 			turnCopy.DurationMs = waitDurationMs(turnCopy)
 		}
+		fmt.Printf("\nsession: %s  provider: %s", turnCopy.SessionID, turnCopy.Provider)
 		printTurnHeader(eng, turnCopy)
-		fmt.Printf("session: %s  provider: %s\n", turnCopy.SessionID, turnCopy.Provider)
 		if turnCopy.Status.Terminal() && res.Output.Content != "" {
 			fmt.Print(res.Output.Content)
 			if !strings.HasSuffix(res.Output.Content, "\n") {
