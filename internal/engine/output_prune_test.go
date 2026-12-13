@@ -78,12 +78,15 @@ func TestPrune(t *testing.T) {
 	// `recent` must look fresh: rewrite its activity to the aged clock.
 	touch(t, e, recent.Session.ID, time.Now().Add(39*24*time.Hour))
 
-	removed, err := future.Prune(ctx())
+	res, err := future.Prune(ctx(), engine.PruneRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(removed) != 1 || removed[0] != old.Session.ID {
-		t.Fatalf("removed %v", removed)
+	if len(res.Removed) != 1 || res.Removed[0] != old.Session.ID {
+		t.Fatalf("removed %v", res.Removed)
+	}
+	if len(res.Skipped) != 1 || res.Skipped[0] != running.Session.ID {
+		t.Fatalf("skipped %v", res.Skipped)
 	}
 	if sessionDirExists(e, old.Session.ID) || !sessionDirExists(e, running.Session.ID) || !sessionDirExists(e, recent.Session.ID) {
 		t.Fatal("wrong sessions pruned")
@@ -188,12 +191,12 @@ func TestPruneRemovesLeftoverSessionDirs(t *testing.T) {
 	defer l.Close()
 	os.Chtimes(st.SessionDir(locked), time.Now().Add(-2*time.Hour), time.Now().Add(-2*time.Hour))
 
-	removed, err := e.Engine.Prune(ctx())
+	res, err := e.Engine.Prune(ctx(), engine.PruneRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(removed) != 1 || removed[0] != stale {
-		t.Fatalf("removed %v", removed)
+	if len(res.Removed) != 1 || res.Removed[0] != stale {
+		t.Fatalf("removed %v", res.Removed)
 	}
 	if sessionDirExists(e, stale) || !sessionDirExists(e, fresh) || !sessionDirExists(e, locked) {
 		t.Fatal("wrong leftover directories pruned")
@@ -209,7 +212,7 @@ func TestPruneRemovesDanglingCwdMarkers(t *testing.T) {
 	}
 	live := start(t, e, nil, "", sc{})
 	wait(t, e.Engine, live.Session.ID, live.Turn.TurnID)
-	if _, err := e.Engine.Prune(ctx()); err != nil {
+	if _, err := e.Engine.Prune(ctx(), engine.PruneRequest{}); err != nil {
 		t.Fatal(err)
 	}
 	ids, _ := st.SessionIDsByCwd(e.Cwd)
@@ -227,9 +230,9 @@ func TestPruneKeepsSessionsWithHugeRetention(t *testing.T) {
 	r := start(t, e, nil, "", sc{})
 	wait(t, e.Engine, r.Session.ID, r.Turn.TurnID)
 	future := e.NewEngine(testutil.Options{Now: func() time.Time { return time.Now().Add(400 * 24 * time.Hour) }})
-	removed, err := future.Prune(ctx())
-	if err != nil || len(removed) != 0 || !sessionDirExists(e, r.Session.ID) {
-		t.Fatalf("removed %v err %v", removed, err)
+	res, err := future.Prune(ctx(), engine.PruneRequest{})
+	if err != nil || len(res.Removed) != 0 || !sessionDirExists(e, r.Session.ID) {
+		t.Fatalf("removed %v err %v", res.Removed, err)
 	}
 }
 
@@ -244,9 +247,9 @@ func TestPruneLeavesUnreadableSessionAlone(t *testing.T) {
 	}
 	old := time.Now().Add(-3 * time.Hour)
 	os.Chtimes(dir, old, old)
-	removed, err := e.Engine.Prune(ctx())
-	if err != nil || len(removed) != 0 || !sessionDirExists(e, r.Session.ID) {
-		t.Fatalf("removed %v err %v", removed, err)
+	res, err := e.Engine.Prune(ctx(), engine.PruneRequest{})
+	if err != nil || len(res.Removed) != 0 || !sessionDirExists(e, r.Session.ID) {
+		t.Fatalf("removed %v err %v", res.Removed, err)
 	}
 }
 
@@ -305,5 +308,88 @@ func TestStartDoesNotWaitForARunningPrune(t *testing.T) {
 	}
 	if sessionDirExists(e, a.Session.ID) {
 		t.Fatal("the skipped prune was not retried by the next start")
+	}
+}
+
+func TestPruneDryRunRemovesNothing(t *testing.T) {
+	e := testutil.NewEnv(t)
+	a := start(t, e, nil, "", sc{})
+	wait(t, e.Engine, a.Session.ID, a.Turn.TurnID)
+	st, _ := store.Open(e.Data)
+	stale, _ := store.NewSessionID()
+	if err := st.CreateSession(stale); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-2 * time.Hour)
+	os.Chtimes(st.SessionDir(stale), old, old)
+
+	res, err := agedEngine(e).Prune(ctx(), engine.PruneRequest{DryRun: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Removed) != 2 {
+		t.Fatalf("would remove %v", res.Removed)
+	}
+	if !sessionDirExists(e, a.Session.ID) || !sessionDirExists(e, stale) {
+		t.Fatal("a dry run removed a session")
+	}
+}
+
+func TestPruneOlderThanOverridesRetention(t *testing.T) {
+	e := testutil.NewEnv(t)
+	a := start(t, e, nil, "", sc{})
+	wait(t, e.Engine, a.Session.ID, a.Turn.TurnID)
+	res, err := e.Engine.Prune(ctx(), engine.PruneRequest{})
+	if err != nil || len(res.Removed) != 0 {
+		t.Fatalf("default prune: %v %v", res, err)
+	}
+	time.Sleep(5 * time.Millisecond)
+	res, err = e.Engine.Prune(ctx(), engine.PruneRequest{OlderThan: time.Millisecond})
+	if err != nil || len(res.Removed) != 1 || sessionDirExists(e, a.Session.ID) {
+		t.Fatalf("older-than prune: %v %v", res, err)
+	}
+}
+
+func TestPruneSessionIgnoresAgeAndReportsNotFound(t *testing.T) {
+	e := testutil.NewEnv(t)
+	a := start(t, e, nil, "", sc{})
+	wait(t, e.Engine, a.Session.ID, a.Turn.TurnID)
+	b := start(t, e, nil, e.Dir("b"), sc{})
+	wait(t, e.Engine, b.Session.ID, b.Turn.TurnID)
+	res, err := e.Engine.Prune(ctx(), engine.PruneRequest{SessionID: a.Session.ID})
+	if err != nil || len(res.Removed) != 1 || res.Removed[0] != a.Session.ID {
+		t.Fatalf("%v %v", res, err)
+	}
+	if sessionDirExists(e, a.Session.ID) || !sessionDirExists(e, b.Session.ID) {
+		t.Fatal("wrong session removed")
+	}
+	missing, _ := store.NewSessionID()
+	if _, err := e.Engine.Prune(ctx(), engine.PruneRequest{SessionID: missing}); errs.CodeOf(err) != errs.CodeNotFound {
+		t.Fatalf("missing session: %v", err)
+	}
+}
+
+func TestPruneSessionSkipsRunning(t *testing.T) {
+	e := testutil.NewEnv(t)
+	r := start(t, e, nil, "", sc{Ready: tempFile(t), SleepMs: 4000})
+	res, err := e.Engine.Prune(ctx(), engine.PruneRequest{SessionID: r.Session.ID})
+	if err != nil || len(res.Removed) != 0 || len(res.Skipped) != 1 || !sessionDirExists(e, r.Session.ID) {
+		t.Fatalf("%v %v", res, err)
+	}
+	wait(t, e.Engine, r.Session.ID, r.Turn.TurnID)
+}
+
+func TestPruneReportsRemovalFailure(t *testing.T) {
+	e := testutil.NewEnv(t)
+	a := start(t, e, nil, "", sc{})
+	wait(t, e.Engine, a.Session.ID, a.Turn.TurnID)
+	dir := filepath.Join(e.Data, "sessions")
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(dir, 0o700)
+	res, err := e.Engine.Prune(ctx(), engine.PruneRequest{SessionID: a.Session.ID})
+	if err == nil || len(res.Removed) != 0 {
+		t.Fatalf("removal failure not reported: %v %v", res, err)
 	}
 }

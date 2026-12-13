@@ -176,6 +176,11 @@ func TestInitAndToolSchemas(t *testing.T) {
 	if !strings.Contains(initRes.Instructions, "Claude Code") || !strings.Contains(initRes.Instructions, "Antigravity") {
 		t.Fatalf("server Instructions missing routing guidance: %q", initRes.Instructions)
 	}
+	for _, phrase := range []string{"never notifies", "keep calling wait_turn", "before you end your turn"} {
+		if !strings.Contains(initRes.Instructions, phrase) {
+			t.Fatalf("server Instructions lack %q: %q", phrase, initRes.Instructions)
+		}
+	}
 
 	listed, err := env.session.ListTools(ctx, &mcp.ListToolsParams{})
 	if err != nil {
@@ -296,6 +301,9 @@ func TestFastTurnSync(t *testing.T) {
 	if tr.TranscriptPath == "" {
 		t.Fatal("transcript_path is empty")
 	}
+	if tr.RunningHint != "" {
+		t.Fatalf("completed turn carries running_hint %q", tr.RunningHint)
+	}
 	if tr.Stats == nil || tr.Stats.InputTokens != 120 || tr.Stats.OutputTokens != 45 {
 		t.Fatalf("stats = %+v, want %+v", tr.Stats, stats)
 	}
@@ -339,6 +347,18 @@ func TestSlowTurnAndAsyncFanOut(t *testing.T) {
 	if tr.DurationMs <= 0 {
 		t.Fatalf("duration_ms = %d, want > 0", tr.DurationMs)
 	}
+	checkRunningHint := func(where string, hint string) {
+		t.Helper()
+		if !strings.Contains(hint, tr.TurnID) || !strings.Contains(hint, "wait_turn") || !strings.Contains(hint, "will not notify") {
+			t.Fatalf("%s running_hint = %q", where, hint)
+		}
+	}
+	checkRunningHint("start_session", tr.RunningHint)
+	gs := decodeText[mcpserver.GetSessionResponse](t, callTool(t, env.session, "get_session", map[string]any{"session_id": tr.SessionID}))
+	if gs.Turn == nil {
+		t.Fatalf("get_session returned no turn: %+v", gs)
+	}
+	checkRunningHint("get_session", gs.Turn.RunningHint)
 
 	// wait_turn with wait_seconds=0 clamps up to 1s floor (does not busy-return in <200ms).
 	t0 := time.Now()
@@ -354,6 +374,9 @@ func TestSlowTurnAndAsyncFanOut(t *testing.T) {
 	if wtr.Status == store.StatusRunning && elapsed < 700*time.Millisecond {
 		t.Fatalf("wait_turn(wait_seconds=0) returned running too fast (%v); expected 1s floor", elapsed)
 	}
+	if wtr.Status == store.StatusRunning {
+		checkRunningHint("wait_turn", wtr.RunningHint)
+	}
 
 	// Wait until completed (also tests wait_seconds > 50 clamping without error).
 	wDone := callTool(t, env.session, "wait_turn", map[string]any{
@@ -364,7 +387,7 @@ func TestSlowTurnAndAsyncFanOut(t *testing.T) {
 		t.Fatalf("wait_turn done error: %+v", wDone.Content)
 	}
 	doneTR := decodeText[mcpserver.TurnResponse](t, wDone)
-	if doneTR.Status != store.StatusCompleted || doneTR.Content != "done slow" {
+	if doneTR.Status != store.StatusCompleted || doneTR.Content != "done slow" || doneTR.RunningHint != "" {
 		t.Fatalf("done turn = %+v", doneTR)
 	}
 

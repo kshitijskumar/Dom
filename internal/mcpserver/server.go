@@ -17,6 +17,7 @@ import (
 
 	"github.com/kshitijskumar/dom/internal/engine"
 	"github.com/kshitijskumar/dom/internal/provider"
+	"github.com/kshitijskumar/dom/internal/version"
 )
 
 const serverInstructions = `dom delegates tasks to configured provider CLIs (claude, agy, codex) in detached background turns.
@@ -29,6 +30,8 @@ Execution model:
 - start_session and continue_session wait up to wait_seconds (default 25s, max 50s) and return status "completed" if done or "running" with a handle if still in flight. Pass wait_seconds: 0 for immediate parallel fan-out.
 - Use wait_turn to long-poll an in-flight turn until completion or wait expiry.
 - Outputs larger than max_inline_output_bytes (default 32 KB) are truncated on a valid UTF-8 boundary; use get_session with offset and max_bytes to read the full response losslessly.
+- dom never notifies you when a turn finishes, and nothing wakes you later. If you need the result, keep calling wait_turn until status is completed, failed, timed_out or cancelled before you end your turn. For fan-out, loop wait_turn over every running handle until all are done.
+- If you must hand back while turns are still running, list their session_id/turn_id, say they are still running, and say how to collect them (wait_turn, or `+"`dom logs <session-id>`"+` in a terminal).
 - Use cancel_turn to stop a running turn (cascades to descendant turns by default).`
 
 // Options configures the MCP server. Zero values select production defaults.
@@ -76,7 +79,7 @@ func NewServer(eng *engine.Engine, opts Options) *mcp.Server {
 		opts.Logger = defaultLogger()
 	}
 	s := mcp.NewServer(
-		&mcp.Implementation{Name: "dom", Version: "0.1.0"},
+		&mcp.Implementation{Name: "dom", Version: version.Version},
 		&mcp.ServerOptions{
 			Instructions: serverInstructions,
 			Logger:       opts.Logger,

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/kshitijskumar/dom/internal/cli"
 	"github.com/kshitijskumar/dom/internal/mcpserver"
 	"github.com/kshitijskumar/dom/internal/runner"
 	"github.com/kshitijskumar/dom/internal/testutil/fakeprovider"
@@ -29,6 +30,6 @@ func main() {
 	case "start-and-exit":
 		os.Exit(startAndExit(args))
 	}
-	fmt.Fprintln(os.Stderr, "unknown mode", os.Args[1])
-	os.Exit(2)
+	// Anything else is a human ops command (sessions, logs, ...).
+	os.Exit(cli.Main(os.Args[1:], fakeprovider.Registry(&fakeprovider.Adapter{})))
 }

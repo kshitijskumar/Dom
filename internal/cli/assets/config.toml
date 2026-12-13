@@ -1,0 +1,35 @@
+# dom configuration. Everything here is optional; uncommented keys override
+# the defaults shown.
+
+# Effort used when a request names none: low, medium, high or max.
+# default_effort = "medium"
+
+# How long start_session / continue_session / wait_turn wait before returning
+# a running handle.
+# default_wait_seconds = 25
+
+# Hard time limit of one turn.
+# default_timeout_seconds = 900
+
+# Deepest allowed dom-in-dom nesting.
+# max_depth = 3
+
+# Largest output returned inline by the MCP tools; page the rest.
+# max_inline_output_bytes = 32768
+
+# Sessions idle longer than this are pruned.
+# retention_days = 30
+
+# Allow the full-access permission tier.
+# allow_full_access = false
+
+# A friendly model name that maps to a provider model, e.g. "neon on medium".
+# [aliases.neon]
+# provider = "agy"
+# model = "gemini-3-pro"
+# effort = "medium"
+
+# Use a specific CLI instead of the one found on PATH. This also selects the
+# claude / agy CLI that "dom install" runs.
+# [providers.claude]
+# binary = "/path/to/claude"
