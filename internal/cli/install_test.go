@@ -348,3 +348,20 @@ func TestDefaultConfigTemplateLoadsToDefaults(t *testing.T) {
 		}
 	}
 }
+
+func TestSkillsCarryTheNoWakeUpRule(t *testing.T) {
+	o := newOps(t)
+	o.seedHarnesses()
+	o.run("install").expect(t, 0)
+	for _, h := range []string{"claude", "agy"} {
+		b, err := os.ReadFile(o.skillPath(h))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, phrase := range []string{"never notifies", "keep calling wait_turn", "before you end your turn"} {
+			if !strings.Contains(string(b), phrase) {
+				t.Errorf("%s skill lacks %q", h, phrase)
+			}
+		}
+	}
+}

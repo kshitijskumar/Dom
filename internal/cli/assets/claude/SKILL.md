@@ -18,8 +18,16 @@ dom delegates a task to a local provider CLI (claude, agy, codex) in a detached 
 - Model: pass a configured alias (for example `neon`), or an exact provider model id together with `provider`.
 - `cwd`: always the absolute path of the workspace.
 - Permissions: `read-only` by default. Use `workspace-write` only when the task must edit files or run tests. Only one writer may use a folder at a time, so give parallel writers separate worktrees. Set `max_child_permission` only when a read-only orchestrator must launch writable children.
-- Waiting: the default `wait_seconds` is fine for short work. Pass `wait_seconds: 0` to fan out several turns, then call `wait_turn` for each. Use `wait_turn` for long turns.
+- Waiting: the default `wait_seconds` is fine for short work. Pass `wait_seconds: 0` to fan out several turns. Use `wait_turn` for long turns.
 - Output: when a result says `truncated`, page the rest with `get_session` using `offset` and `max_bytes`.
 - Follow-ups and later rounds: call `continue_session` with the stored `session_id` instead of starting cold.
 - Runaway turns: stop them with `cancel_turn`.
 - Workflows: a workflow may store and reuse `session_id` across rounds. dom has no workflow-specific behaviour.
+
+## Waiting for results
+
+dom never notifies you when a turn finishes, and nothing wakes you later.
+
+- If you need the result, keep calling wait_turn until status is `completed`, `failed`, `timed_out` or `cancelled` before you end your turn.
+- Fan-out: loop `wait_turn` over every running handle until all are done.
+- If you must hand back while turns are still running, list their `session_id` / `turn_id`, say they are still running, and say how to collect them (`wait_turn`, or `dom logs <session-id>` in a terminal).
