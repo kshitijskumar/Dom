@@ -62,6 +62,8 @@ func (s selection) targets(all []harness, reg provider.Registry, cfg config.Conf
 			out = append(out, h)
 		case !forced && h.detected(reg, cfg):
 			out = append(out, h)
+		case forced:
+			fmt.Printf("%s: skipped (not selected)\n", h.label)
 		default:
 			fmt.Printf("%s: skipped (not detected; pass --%s)\n", h.label, h.name)
 		}

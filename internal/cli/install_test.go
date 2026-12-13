@@ -136,7 +136,7 @@ func TestInstallSelectors(t *testing.T) {
 	t.Run("--agy only", func(t *testing.T) {
 		o := newOps(t)
 		o.seedHarnesses()
-		o.run("install", "--agy").expect(t, 0).contains(t, "Claude Code: skipped")
+		o.run("install", "--agy").expect(t, 0).contains(t, "Claude Code: skipped (not selected)")
 		if _, ok := o.servers(o.claudeJSON())["dom"]; ok || o.exists(o.skillPath("claude")) {
 			t.Fatal("claude was touched")
 		}
