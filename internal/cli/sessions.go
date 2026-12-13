@@ -245,6 +245,9 @@ func parseOlderThan(s string) (time.Duration, error) {
 		if err != nil {
 			return 0, fmt.Errorf("invalid duration %q", s)
 		}
+		if n <= 0 {
+			return 0, fmt.Errorf("duration %q must be positive", s)
+		}
 		if n > int(time.Duration(1<<63-1)/(24*time.Hour)) {
 			return 0, fmt.Errorf("duration %q is too large", s)
 		}

@@ -301,7 +301,7 @@ func TestPrune(t *testing.T) {
 		t.Fatal("--session did not remove the finished session")
 	}
 
-	for _, bad := range [][]string{{"--older-than", "0"}, {"--older-than", "-5h"}, {"--older-than", "abc"}, {"--older-than", "1h", "--session", strings.Repeat("0", 24)}, {"--session", "x"}} {
+	for _, bad := range [][]string{{"--older-than", "0"}, {"--older-than", "-5h"}, {"--older-than", "abc"}, {"--older-than", "-200000d"}, {"--older-than", "0d"}, {"--older-than", "1h", "--session", strings.Repeat("0", 24)}, {"--session", "x"}} {
 		s.domtest(append([]string{"prune"}, bad...)...).expect(t, 2)
 	}
 }
