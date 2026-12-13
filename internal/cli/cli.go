@@ -13,6 +13,7 @@ import (
 
 	"github.com/kshitijskumar/dom/internal/engine"
 	"github.com/kshitijskumar/dom/internal/provider"
+	"github.com/kshitijskumar/dom/internal/store"
 	"github.com/kshitijskumar/dom/internal/version"
 )
 
@@ -148,4 +149,14 @@ func openEngine(reg provider.Registry) (*engine.Engine, error) {
 		return nil, fmt.Errorf("%w (run dom doctor)", err)
 	}
 	return eng, nil
+}
+
+func parseTarget(arg string) (sessionID, turnID string, err error) {
+	if sid, _, perr := store.ParseTurnID(arg); perr == nil {
+		return sid, arg, nil
+	}
+	if store.ValidSessionID(arg) {
+		return arg, "", nil
+	}
+	return "", "", fmt.Errorf("%q is neither a session id nor a turn id", arg)
 }

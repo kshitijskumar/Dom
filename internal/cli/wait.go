@@ -114,16 +114,6 @@ func runWait(args []string, reg provider.Registry) int {
 	return exitOK
 }
 
-func parseTarget(arg string) (sessionID, turnID string, err error) {
-	if sid, _, perr := store.ParseTurnID(arg); perr == nil {
-		return sid, arg, nil
-	}
-	if store.ValidSessionID(arg) {
-		return arg, "", nil
-	}
-	return "", "", fmt.Errorf("%q is neither a session id nor a turn id", arg)
-}
-
 func parseWaitTargets(pos []string) ([]engine.WaitTarget, error) {
 	seen := make(map[engine.WaitTarget]struct{}, len(pos))
 	targets := make([]engine.WaitTarget, 0, len(pos))
