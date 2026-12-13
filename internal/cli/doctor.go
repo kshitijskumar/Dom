@@ -108,7 +108,7 @@ func doctorChecks(ctx context.Context, reg provider.Registry) []check {
 				add(h.label, statusWarn, "not detected (skipped)", "")
 				continue
 			}
-			out = append(out, mcpCheck(h, domPath), skillCheck(h))
+			out = append(out, mcpCheck(ctx, h, domPath), skillCheck(h))
 		}
 	}
 
@@ -163,7 +163,7 @@ func probeWritable(dir string) error {
 	return os.Remove(f.Name())
 }
 
-func mcpCheck(h harness, runningDom string) check {
+func mcpCheck(ctx context.Context, h harness, runningDom string) check {
 	name := h.label + " MCP"
 	fix := "dom install --" + h.name
 	fail := func(detail string) check { return check{Name: name, Status: statusFail, Detail: detail, Fix: fix} }
@@ -182,7 +182,7 @@ func mcpCheck(h harness, runningDom string) check {
 	case !platform.IsExecutable(e.Command):
 		return fail(e.Command + " is not an executable file")
 	}
-	if err := probeDom(e.Command); err != nil {
+	if err := probeDom(ctx, e.Command); err != nil {
 		return fail(fmt.Sprintf("%s version: %v", e.Command, err))
 	}
 	if runningDom != "" && e.Command != runningDom {
@@ -192,8 +192,8 @@ func mcpCheck(h harness, runningDom string) check {
 }
 
 // probeDom runs `<path> version` and checks it is a dom.
-func probeDom(path string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), versionProbeTimeout)
+func probeDom(parent context.Context, path string) error {
+	ctx, cancel := context.WithTimeout(parent, versionProbeTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, "version")
 	cmd.WaitDelay = time.Second
