@@ -1242,4 +1242,11 @@ func TestNestedMCPServerOmitsDomWait(t *testing.T) {
 	if !strings.Contains(tr.RunningHint, tr.TurnID) || !strings.Contains(tr.RunningHint, "wait_turn") || !strings.Contains(tr.RunningHint, "will not notify") {
 		t.Fatalf("nested running_hint missing wait_turn fallback: %q", tr.RunningHint)
 	}
+
+	// Malformed caller env fails closed into wait_turn-only guidance.
+	badEnv := newFakeMCPEnv(t, "", "DOM_MAX_CHILD_PERMISSION=bogus")
+	badInit := badEnv.session.InitializeResult()
+	if strings.Contains(badInit.Instructions, "dom wait") {
+		t.Fatalf("malformed caller env must fail closed and omit `dom wait`: %q", badInit.Instructions)
+	}
 }

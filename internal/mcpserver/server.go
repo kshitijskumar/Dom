@@ -98,7 +98,7 @@ func NewServer(eng *engine.Engine, opts Options) *mcp.Server {
 	}
 	domCmd := shellQuote(domPath)
 	caller, cerr := policy.CallerFromEnv(os.Getenv)
-	nested := cerr == nil && caller.Depth > 0
+	nested := cerr != nil || caller.Depth > 0
 	s := mcp.NewServer(
 		&mcp.Implementation{Name: "dom", Version: version.Version},
 		&mcp.ServerOptions{
