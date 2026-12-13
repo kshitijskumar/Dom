@@ -62,6 +62,7 @@ func (e *Engine) Prune(ctx context.Context, r PruneRequest) (PruneResult, error)
 		}
 		lock, ok, err := e.st.TryLockSession(id)
 		if err != nil {
+			errAll = errors.Join(errAll, fmt.Errorf("lock session %s: %w", id, err))
 			continue
 		}
 		if !ok {
