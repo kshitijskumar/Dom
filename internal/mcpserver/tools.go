@@ -172,6 +172,7 @@ type handlers struct {
 	eng    *engine.Engine
 	now    func() time.Time
 	domCmd string
+	nested bool
 }
 
 func (h *handlers) register(s *mcp.Server) {
@@ -625,7 +626,10 @@ func truncationHint(sessionID string, turnNumber int, nextOffset int64) string {
 }
 
 func (h *handlers) runningHint(turnID string) string {
-	return fmt.Sprintf("Still running. Run `%s wait %s` as a background shell task to be woken when it finishes. dom will not notify you via MCP; if background shell tasks are unavailable, call wait_turn with turn_id %s until the status is no longer running before you end your turn.", h.domCmd, turnID, turnID)
+	if h.nested {
+		return fmt.Sprintf("Still running. dom will not notify you when it finishes; call wait_turn with turn_id %s until the status is no longer running before you end your turn.", turnID)
+	}
+	return fmt.Sprintf("Still running. In an interactive session, run `%s wait %s` as a background shell task to be woken when it finishes. dom will not notify you via MCP; in print/non-interactive mode or when background shell tasks are unavailable, keep calling wait_turn with turn_id %s until the status is no longer running before you end your turn.", h.domCmd, turnID, turnID)
 }
 
 func resolveWaitSeconds(req *int, configDefault, minSecs int) (int, error) {
