@@ -1,13 +1,10 @@
 package cli_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -36,20 +33,7 @@ func (s *sess) domtest(args ...string) result { return s.domtestEnv(nil, args...
 
 func (s *sess) domtestEnv(env []string, args ...string) result {
 	s.t.Helper()
-	cmd := exec.Command(s.e.Domtest, args...)
-	cmd.Dir = s.e.Cwd
-	cmd.Env = append(os.Environ(), env...)
-	var so, se bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &so, &se
-	err := cmd.Run()
-	code := 0
-	var ee *exec.ExitError
-	if errors.As(err, &ee) {
-		code = ee.ExitCode()
-	} else if err != nil {
-		s.t.Fatal(err)
-	}
-	return result{so.String(), se.String(), code}
+	return runCmd(s.t, s.e.Cwd, append(os.Environ(), env...), s.e.Domtest, args...)
 }
 
 func (s *sess) start(cwd string, sc script) engine.StartResult {

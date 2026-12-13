@@ -99,9 +99,15 @@ func (o *ops) env(extra ...string) []string {
 
 func (o *ops) runBin(bin string, extraEnv []string, args ...string) result {
 	o.t.Helper()
+	return runCmd(o.t, o.root, o.env(extraEnv...), bin, args...)
+}
+
+// runCmd runs bin and captures its output and exit code.
+func runCmd(t *testing.T, dir string, env []string, bin string, args ...string) result {
+	t.Helper()
 	cmd := exec.Command(bin, args...)
-	cmd.Dir = o.root
-	cmd.Env = o.env(extraEnv...)
+	cmd.Dir = dir
+	cmd.Env = env
 	var so, se bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &so, &se
 	err := cmd.Run()
@@ -110,7 +116,7 @@ func (o *ops) runBin(bin string, extraEnv []string, args ...string) result {
 	if errors.As(err, &ee) {
 		code = ee.ExitCode()
 	} else if err != nil {
-		o.t.Fatalf("run %s %v: %v", bin, args, err)
+		t.Fatalf("run %s %v: %v", bin, args, err)
 	}
 	return result{so.String(), se.String(), code}
 }
