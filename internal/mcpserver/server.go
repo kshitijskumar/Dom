@@ -45,9 +45,10 @@ Execution model:
 
 // Options configures the MCP server. Zero values select production defaults.
 type Options struct {
-	Now     func() time.Time // default time.Now
-	Logger  *slog.Logger     // default stderr Warn logger
-	DomPath string           // default platform.SelfExecutable(), falling back to "dom"
+	Now     func() time.Time     // default time.Now
+	Logger  *slog.Logger         // default stderr Warn logger
+	DomPath string               // default platform.SelfExecutable(), falling back to "dom"
+	Getenv  func(string) string  // default os.Getenv
 }
 
 // Main is the `dom mcp` CLI entry point. It rejects unexpected arguments (exit 2),
@@ -88,6 +89,9 @@ func NewServer(eng *engine.Engine, opts Options) *mcp.Server {
 	if opts.Logger == nil {
 		opts.Logger = defaultLogger()
 	}
+	if opts.Getenv == nil {
+		opts.Getenv = os.Getenv
+	}
 	domPath := opts.DomPath
 	if domPath == "" {
 		if p, err := platform.SelfExecutable(); err == nil {
@@ -97,7 +101,7 @@ func NewServer(eng *engine.Engine, opts Options) *mcp.Server {
 		}
 	}
 	domCmd := shellQuote(domPath)
-	caller, cerr := policy.CallerFromEnv(os.Getenv)
+	caller, cerr := policy.CallerFromEnv(opts.Getenv)
 	nested := cerr != nil || caller.Depth > 0
 	s := mcp.NewServer(
 		&mcp.Implementation{Name: "dom", Version: version.Version},
