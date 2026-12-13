@@ -188,6 +188,9 @@ func installConfig(r *report, path string) {
 	if _, err := os.Stat(path); err == nil {
 		fmt.Printf("config: kept %s\n", path)
 		return
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		r.fail("config: %v", err)
+		return
 	}
 	if r.dry {
 		fmt.Printf("config: would create %s\n", path)
@@ -211,6 +214,7 @@ func installConfig(r *report, path string) {
 		werr = cerr
 	}
 	if werr != nil {
+		os.Remove(path)
 		r.fail("config: %v", werr)
 		return
 	}
