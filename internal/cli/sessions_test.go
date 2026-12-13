@@ -491,3 +491,20 @@ func TestWaitTimeoutSIGINTAndErrors(t *testing.T) {
 	s.domtest("wait", strings.Repeat("0", 24)).expect(t, 1)
 	s.domtest("wait", strings.Repeat("0", 24)+"-1").expect(t, 1)
 }
+
+func TestWaitTargetRemovedMidWaitFailsFast(t *testing.T) {
+	s := newSess(t)
+	ready := tmpFile(t)
+	slow := s.start("", script{Ready: ready, SleepMs: 30000, Final: "slow-done"})
+	fast := s.done("", script{Final: "fast-readable"})
+	waitForFile(t, ready)
+	defer s.domtest("cancel", slow.Session.ID)
+
+	go func() {
+		time.Sleep(120 * time.Millisecond)
+		_ = os.RemoveAll(filepath.Join(s.e.Data, "sessions", slow.Session.ID))
+	}()
+
+	s.domtest("wait", slow.Turn.TurnID, fast.Turn.TurnID).expect(t, 1)
+	s.domtest("logs", fast.Session.ID).expect(t, 0).contains(t, "fast-readable")
+}
