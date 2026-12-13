@@ -55,10 +55,10 @@ func (e *Engine) resolveTurn(sid, turnID string) (store.Turn, error) {
 }
 
 // WaitTurns blocks until targets satisfy the completion condition (all targets
-// terminal when any is false; at least one target terminal when any is true),
+// terminal when untilAny is false; at least one target terminal when untilAny is true),
 // or until ctx is cancelled. Results are returned in the same order as targets;
-// under any==true, unfinished targets carry StatusRunning and latest Progress.
-func (e *Engine) WaitTurns(ctx context.Context, targets []WaitTarget, any bool) ([]WaitResult, error) {
+// under untilAny==true, unfinished targets carry StatusRunning and latest Progress.
+func (e *Engine) WaitTurns(ctx context.Context, targets []WaitTarget, untilAny bool) ([]WaitResult, error) {
 	if len(targets) == 0 {
 		return nil, errs.New(errs.CodeInvalidRequest, "at least one target is required")
 	}
@@ -94,7 +94,7 @@ func (e *Engine) WaitTurns(ctx context.Context, targets []WaitTarget, any bool) 
 				doneCount++
 			}
 		}
-		if (any && doneCount > 0) || doneCount == len(targets) {
+		if (untilAny && doneCount > 0) || doneCount == len(targets) {
 			for i := range targets {
 				if done[i] {
 					continue
