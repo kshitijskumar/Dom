@@ -32,10 +32,13 @@ type sess struct {
 
 func newSess(t *testing.T) *sess { return &sess{t: t, e: testutil.NewEnv(t)} }
 
-func (s *sess) domtest(args ...string) result {
+func (s *sess) domtest(args ...string) result { return s.domtestEnv(nil, args...) }
+
+func (s *sess) domtestEnv(env []string, args ...string) result {
 	s.t.Helper()
 	cmd := exec.Command(s.e.Domtest, args...)
 	cmd.Dir = s.e.Cwd
+	cmd.Env = append(os.Environ(), env...)
 	var so, se bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &so, &se
 	err := cmd.Run()
@@ -322,4 +325,23 @@ func TestVersionAndUsage(t *testing.T) {
 	o.run("bogus").expect(t, 2)
 	o.run("--help").expect(t, 2)
 	o.run("doctor", "--bogus").expect(t, 2)
+}
+
+func TestUninstallPurgeRefusesWhileTurnRuns(t *testing.T) {
+	s := newSess(t)
+	home := []string{"HOME=" + t.TempDir()} // never touch the real harness files
+	ready := tmpFile(t)
+	r := s.start("", script{Ready: ready, SleepMs: 60000})
+	waitForFile(t, ready)
+
+	out := s.domtestEnv(home, "uninstall", "--purge").expect(t, 1)
+	out.contains(t, "dom cancel "+r.Session.ID)
+	if _, err := os.Stat(filepath.Join(s.e.Data, "sessions", r.Session.ID)); err != nil {
+		t.Fatalf("the refused purge removed data: %v", err)
+	}
+	s.domtest("cancel", r.Session.ID).expect(t, 0)
+	s.domtestEnv(home, "uninstall", "--purge").expect(t, 0)
+	if _, err := os.Stat(s.e.Data); !os.IsNotExist(err) {
+		t.Fatalf("data dir remains: %v", err)
+	}
 }
