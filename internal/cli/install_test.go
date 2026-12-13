@@ -353,12 +353,16 @@ func TestSkillsCarryTheNoWakeUpRule(t *testing.T) {
 	o := newOps(t)
 	o.seedHarnesses()
 	o.run("install").expect(t, 0)
+	extra := map[string]string{
+		"claude": "run_in_background",
+		"agy":    "run_command",
+	}
 	for _, h := range []string{"claude", "agy"} {
 		b, err := os.ReadFile(o.skillPath(h))
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, phrase := range []string{"wait", "--any", "running_hint", "never notifies", "keep calling wait_turn", "before you end your turn"} {
+		for _, phrase := range []string{"<dom> wait <turn_id>", "--any", "running_hint", extra[h], "never notifies", "keep calling wait_turn", "before you end your turn"} {
 			if !strings.Contains(string(b), phrase) {
 				t.Errorf("%s skill lacks %q", h, phrase)
 			}
