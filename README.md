@@ -115,7 +115,7 @@ args = ["mcp"]
 env_vars = ["DOM_DEPTH", "DOM_PARENT_SESSION_ID", "DOM_MAX_CHILD_PERMISSION"]
 ```
 
-`env_vars` forwards dom's nesting variables so depth and permission ceilings survive a Codex hop. Then add routing rules to Codex's global instructions: keep Codex / OpenAI work native, and route Claude and Gemini / Antigravity work through the `dom` tools (the routing skills dom installs for Claude Code and Antigravity have the same calling guidance). Use `read-only` by default, always pass the absolute workspace path as `cwd`, page truncated output with `get_session` `offset` / `max_bytes`, and reuse `continue_session` with the stored `session_id` for follow-ups.
+`env_vars` forwards dom's nesting variables so depth and permission ceilings survive a Codex hop. Then add routing rules to Codex's global instructions: keep Codex / OpenAI work native, and route Claude and Gemini / Antigravity work through the `dom` tools (the routing skills dom installs for Claude Code and Antigravity have the same calling guidance). Use `read-only` by default, always pass the absolute workspace path as `cwd`, page truncated output with `get_session` `offset` / `max_bytes`, and reuse `continue_session` with the stored `session_id` for follow-ups. Also add the no-wake-up rule: dom never notifies Codex when a turn finishes and nothing wakes it later, so it must keep calling `wait_turn` until the status is `completed`, `failed`, `timed_out` or `cancelled` before it ends its turn, or else hand back listing the running `session_id` / `turn_id` and how to collect them (`wait_turn`, or `dom logs <session-id>` in a terminal).
 
 ## v1 acceptance checklist (manual)
 
@@ -134,6 +134,7 @@ Automated tests cover the CLI surfaces with mock CLIs, and `go test -tags live .
 | Antigravity Remote Control | same as the previous rows | same result remotely |
 | Any harness | a prompt that delegates to a child that delegates again (3 layers) | depth is enforced at `max_depth` and ceilings hold |
 | Any harness | two `workspace-write` turns in one folder | the second is rejected as write-locked; a worktree works |
+| Claude Code and Antigravity (each surface you tested) | ask for a long delegated turn started with `wait_seconds: 0` | the model keeps calling `wait_turn` until the turn finishes, or ends its turn listing the running `session_id` / `turn_id` and how to collect them (dom does not wake it) |
 | Any harness | start a long turn, disconnect and reconnect | the turn survives; `dom logs <session-id>` and `wait_turn` show it |
 
 ## Roadmap
