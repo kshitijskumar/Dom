@@ -2,6 +2,7 @@ package engine_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -419,5 +420,144 @@ func TestOpenDefaultsNonPositiveDurations(t *testing.T) {
 	r := start(t, e, eng, "", sc{Final: "ok"})
 	if w := wait(t, eng, r.Session.ID, r.Turn.TurnID); w.Output.Content != "ok" {
 		t.Fatalf("%+v", w)
+	}
+}
+
+func TestWaitTurnsSingleAndAlreadyTerminal(t *testing.T) {
+	e := testutil.NewEnv(t)
+	r := start(t, e, nil, "", sc{SleepMs: 150, Final: "single-ok"})
+	res, err := e.Engine.WaitTurns(ctx(), []engine.WaitTarget{{SessionID: r.Session.ID, TurnID: r.Turn.TurnID}}, false)
+	if err != nil {
+		t.Fatalf("WaitTurns running: %v", err)
+	}
+	if len(res) != 1 || res[0].Turn.Status != store.StatusCompleted || res[0].Output.Content != "single-ok" {
+		t.Fatalf("WaitTurns running = %+v", res)
+	}
+
+	// Already terminal returns immediately without waiting for a poll tick.
+	engSlowPoll, err := engine.Open(engine.Options{
+		Registry:     fakeprovider.Registry(e.Adapter),
+		RunnerPath:   e.Domtest,
+		PollInterval: 5 * time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t0 := time.Now()
+	res2, err := engSlowPoll.WaitTurns(ctx(), []engine.WaitTarget{{SessionID: r.Session.ID}}, false)
+	if err != nil {
+		t.Fatalf("WaitTurns already-terminal: %v", err)
+	}
+	if took := time.Since(t0); took > 500*time.Millisecond {
+		t.Fatalf("WaitTurns already-terminal took %v, expected immediate return", took)
+	}
+	if len(res2) != 1 || res2[0].Turn.TurnID != r.Turn.TurnID || res2[0].Output.Content != "single-ok" {
+		t.Fatalf("WaitTurns by SessionID = %+v", res2)
+	}
+}
+
+func TestWaitTurnsMultipleAllAndAny(t *testing.T) {
+	e := testutil.NewEnv(t)
+	slow := start(t, e, nil, "", sc{SleepMs: 2500, Progress: "slow-working", Final: "slow-done"})
+	fast := start(t, e, nil, "", sc{SleepMs: 100, Final: "fast-done"})
+	defer e.Engine.CancelTurn(ctx(), engine.CancelRequest{SessionID: slow.Session.ID})
+
+	// any=true returns as soon as fast finishes, keeping input order [slow, fast].
+	resAny, err := e.Engine.WaitTurns(ctx(), []engine.WaitTarget{
+		{SessionID: slow.Session.ID, TurnID: slow.Turn.TurnID},
+		{SessionID: fast.Session.ID, TurnID: fast.Turn.TurnID},
+	}, true)
+	if err != nil {
+		t.Fatalf("WaitTurns any: %v", err)
+	}
+	if len(resAny) != 2 {
+		t.Fatalf("len = %d, want 2", len(resAny))
+	}
+	if resAny[0].Turn.TurnID != slow.Turn.TurnID || resAny[0].Turn.Status != store.StatusRunning {
+		t.Fatalf("resAny[0] = %+v, want slow running", resAny[0])
+	}
+	if resAny[1].Turn.TurnID != fast.Turn.TurnID || resAny[1].Turn.Status != store.StatusCompleted || resAny[1].Output.Content != "fast-done" {
+		t.Fatalf("resAny[1] = %+v, want fast completed", resAny[1])
+	}
+
+	// any=false waits until both complete, preserving input order.
+	resAll, err := e.Engine.WaitTurns(ctx(), []engine.WaitTarget{
+		{SessionID: slow.Session.ID, TurnID: slow.Turn.TurnID},
+		{SessionID: fast.Session.ID, TurnID: fast.Turn.TurnID},
+	}, false)
+	if err != nil {
+		t.Fatalf("WaitTurns all: %v", err)
+	}
+	if resAll[0].Turn.Status != store.StatusCompleted || resAll[0].Output.Content != "slow-done" {
+		t.Fatalf("resAll[0] = %+v", resAll[0])
+	}
+	if resAll[1].Turn.Status != store.StatusCompleted || resAll[1].Output.Content != "fast-done" {
+		t.Fatalf("resAll[1] = %+v", resAll[1])
+	}
+}
+
+func TestWaitTurnsAnyMultipleAlreadyTerminal(t *testing.T) {
+	e := testutil.NewEnv(t)
+	done1 := start(t, e, nil, "", sc{Final: "one"})
+	done2 := start(t, e, nil, "", sc{Final: "two"})
+	wait(t, e.Engine, done1.Session.ID, done1.Turn.TurnID)
+	wait(t, e.Engine, done2.Session.ID, done2.Turn.TurnID)
+	running := start(t, e, nil, "", sc{SleepMs: 4000, Final: "three"})
+	defer e.Engine.CancelTurn(ctx(), engine.CancelRequest{SessionID: running.Session.ID})
+
+	res, err := e.Engine.WaitTurns(ctx(), []engine.WaitTarget{
+		{SessionID: done1.Session.ID, TurnID: done1.Turn.TurnID},
+		{SessionID: running.Session.ID, TurnID: running.Turn.TurnID},
+		{SessionID: done2.Session.ID, TurnID: done2.Turn.TurnID},
+	}, true)
+	if err != nil {
+		t.Fatalf("WaitTurns: %v", err)
+	}
+	if len(res) != 3 {
+		t.Fatalf("len = %d, want 3", len(res))
+	}
+	if res[0].Turn.Status != store.StatusCompleted || res[0].Output.Content != "one" {
+		t.Fatalf("res[0] = %+v", res[0])
+	}
+	if res[1].Turn.Status != store.StatusRunning {
+		t.Fatalf("res[1] = %+v, want running", res[1])
+	}
+	if res[2].Turn.Status != store.StatusCompleted || res[2].Output.Content != "two" {
+		t.Fatalf("res[2] = %+v", res[2])
+	}
+}
+
+func TestWaitTurnsErrorsAndCancellation(t *testing.T) {
+	e := testutil.NewEnv(t)
+	if _, err := e.Engine.WaitTurns(ctx(), nil, false); errs.CodeOf(err) != errs.CodeInvalidRequest {
+		t.Fatalf("empty targets err = %v, want invalid_request", err)
+	}
+	if _, err := e.Engine.WaitTurns(ctx(), []engine.WaitTarget{{SessionID: "sess_missing"}}, false); errs.CodeOf(err) != errs.CodeNotFound {
+		t.Fatalf("missing session err = %v, want not_found", err)
+	}
+
+	r := start(t, e, nil, "", sc{SleepMs: 3000, Final: "survived"})
+	defer e.Engine.CancelTurn(ctx(), engine.CancelRequest{SessionID: r.Session.ID})
+
+	if _, err := e.Engine.WaitTurns(ctx(), []engine.WaitTarget{{SessionID: r.Session.ID, TurnID: r.Session.ID + "-99"}}, false); errs.CodeOf(err) != errs.CodeNotFound {
+		t.Fatalf("missing turn err = %v, want not_found", err)
+	}
+
+	cctx, cancel := context.WithCancel(ctx())
+	cancel()
+	if _, err := e.Engine.WaitTurns(cctx, []engine.WaitTarget{{SessionID: r.Session.ID}}, false); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled err = %v, want context.Canceled", err)
+	}
+
+	dctx, dcancel := contextWithTimeout(80 * time.Millisecond)
+	defer dcancel()
+	if _, err := e.Engine.WaitTurns(dctx, []engine.WaitTarget{{SessionID: r.Session.ID}}, false); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("deadline err = %v, want context.DeadlineExceeded", err)
+	}
+
+	// Verify the running turn was not disturbed by WaitTurns cancellation/timeout.
+	sd, err := e.Engine.GetSession(ctx(), r.Session.ID)
+	if err != nil || sd.Turns[0].Status != store.StatusRunning {
+		t.Fatalf("turn disturbed: %+v %v", sd, err)
 	}
 }

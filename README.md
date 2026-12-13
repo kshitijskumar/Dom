@@ -76,8 +76,8 @@ flowchart LR
     W --> S["User Store (~/.local/share/dom/)"]
 ```
 
-- **Single Go binary + global skills:** One static binary exposes both the local stdio MCP server (`start_session`, `continue_session`, `wait_turn`, `cancel_turn`, `list_sessions`, `get_session` with byte-offset pagination for large outputs) and the human ops CLI (`dom install`, `dom doctor`, `dom sessions`, `dom logs`, `dom cancel`, `dom prune`).
-- **Resilient async execution:** Each turn runs in a detached subprocess so long-running turns survive client restarts and Remote Control reconnects with zero always-on daemon; fast turns return in one call while longer turns poll cleanly.
+- **Single Go binary + global skills:** One static binary exposes both the local stdio MCP server (`start_session`, `continue_session`, `wait_turn`, `cancel_turn`, `list_sessions`, `get_session` with byte-offset pagination for large outputs) and the human ops CLI (`dom install`, `dom doctor`, `dom sessions`, `dom logs`, `dom wait`, `dom cancel`, `dom prune`).
+- **Resilient async execution & wake-up:** Each turn runs in a detached subprocess so long-running turns survive client restarts and Remote Control reconnects with zero always-on daemon. Fast turns return in one call; for longer turns, interactive Claude Code and Antigravity sessions can launch `dom wait` as a background shell task so the harness wakes the calling model when the turn finishes, while non-interactive surfaces fall back to `wait_turn` polling.
 - **Permissions & multi-layer nesting:** Supports `read-only` (fail-closed default), `workspace-write` (guarded by an active-turn-only per-folder write lock; callers pass worktrees for parallel writers), and config-gated `full-access`. Supports nested workflows up to 3 hops (`max_depth = 3`) with explicit child permission ceilings so read-only orchestrators can launch writable workers while leaf reviewers stay boxed in.
 - **Zero repo clutter & strict compliance:** Configuration lives in `~/.config/dom/config.toml` (with zero-config defaults) and session transcripts live in `~/.local/share/dom/` (30-day TTL)—nothing is written to your repositories. Invokes only **unmodified official local CLI binaries**, never reading or exporting OAuth tokens or proxying APIs.
 - **v1 boundaries:** Claude Code and Antigravity are v1 callers (Codex-as-caller plugs in post-v1 via config only); macOS and Linux are verified in v1; no custom UI, non-coding chat tabs, or workflow-specific coupling.
@@ -92,6 +92,7 @@ dom uninstall [--claude] [--agy] [--dry-run] [--purge]
 dom doctor    [--json]
 dom sessions  [--cwd DIR] [--status S] [--provider P] [--json]
 dom logs      <session-id> [--turn N] [--offset B --max-bytes B] [--raw]
+dom wait      [--all | --any] [--timeout D] [--json] <session-id|turn-id>...
 dom cancel    <session-id|turn-id> [--no-cascade]
 dom prune     [--older-than D | --session ID] [--dry-run]
 dom version
@@ -102,7 +103,21 @@ dom version
 - **Where things go:** Claude Code skills in `~/.claude/skills/dom-routing` (`$CLAUDE_CONFIG_DIR` is honoured when set); Antigravity skills in `~/.gemini/config/skills/dom-routing`; Antigravity MCP in `~/.gemini/config/mcp_config.json`.
 - **uninstall** removes only the `dom` MCP entries and the `dom-routing` skill directories. `--purge` also removes the data directory; it refuses while any turn is running (run `dom cancel` first, and stop running turns before purging) and never removes `config.toml`.
 - **doctor** checks the binary, config, directories, each detected harness (registration and skill) and each provider CLI (installed, signed in). A missing or signed-out provider is a warning; a broken config, an unusable directory or a missing or broken registration for a detected harness is a failure (exit 1).
-- **sessions / logs / cancel / prune** work on the same store the MCP server uses. `logs` prints every turn's full clean output (or `--raw` for the CLI's raw log); `--offset` / `--max-bytes` read one slice of one turn. `prune` never removes a session with a running turn.
+- **sessions / logs / wait / cancel / prune** work on the same store the MCP server uses. `logs` prints every turn's full clean output (or `--raw` for the CLI's raw log); `--offset` / `--max-bytes` read one slice of one turn. `wait` blocks until all given sessions/turns finish (or the first finishes with `--any`) and prints their status and capped output (with `--json` for structured output and `--timeout` to bound waiting); if a target is pruned mid-wait, `dom wait` fails fast with exit 1 while other finished sessions remain readable via `dom logs` / `get_session`. `prune` never removes a session with a running turn.
+
+### Wake-up across surfaces
+
+`dom` never sends MCP completion notifications. Instead, interactive harnesses wake the calling model when a background `dom wait` shell task exits:
+
+| Surface | Background `dom wait` wakes caller? | Guidance |
+|---|---|---|
+| Claude Code CLI | Yes (`Bash` `run_in_background: true`) | Launch `<dom> wait` in background and end turn |
+| Claude Code Desktop (Code tab) | Yes (`Bash` `run_in_background: true`) | Launch `<dom> wait` in background and end turn |
+| Claude Code Remote Control | Yes (`Bash` `run_in_background: true`) | Launch `<dom> wait` in background and end turn |
+| Antigravity CLI | Yes (`run_command` backgrounded) | Launch `<dom> wait` in background and end turn |
+| Antigravity Desktop / IDE | Yes (`run_command` backgrounded) | Launch `<dom> wait` in background and end turn |
+| Antigravity Remote Control | Yes (`run_command` backgrounded) | Launch `<dom> wait` in background and end turn |
+| Print modes (`claude -p`, `agy -p`), Codex, shell-restricted | No | Keep polling `wait_turn` until terminal |
 
 ## Using dom from Codex (post-v1, manual)
 
@@ -134,7 +149,9 @@ Automated tests cover the CLI surfaces with mock CLIs, and `go test -tags live .
 | Antigravity Remote Control | same as the previous rows | same result remotely |
 | Any harness | a prompt that delegates to a child that delegates again (3 layers) | depth is enforced at `max_depth` and ceilings hold |
 | Any harness | two `workspace-write` turns in one folder | the second is rejected as write-locked; a worktree works |
-| Claude Code and Antigravity (each surface you tested) | ask for a long delegated turn started with `wait_seconds: 0` | the model keeps calling `wait_turn` until the turn finishes, or ends its turn listing the running `session_id` / `turn_id` and how to collect them (dom does not wake it) |
+| Claude Code and Antigravity (each surface you tested) | ask for a long delegated turn started with `wait_seconds: 0` | the model launches background `dom wait <turn_id>` (using the absolute `dom` path) and ends its turn, then wakes automatically on completion and reads the result with no human prompt |
+| Claude Code and Antigravity (each surface you tested) | fan out 2+ long delegated turns with `wait_seconds: 0` | the model launches background `dom wait <id1> <id2>` (or `--any`, or per-turn background `dom wait`) and wakes to collect every result |
+| Print mode (`claude -p` / `agy -p`) | ask for a long delegated turn started with `wait_seconds: 0` | the model falls back to `wait_turn` polling until the turn finishes, or ends its turn listing the running `session_id` / `turn_id` |
 | Any harness | start a long turn, disconnect and reconnect | the turn survives; `dom logs <session-id>` and `wait_turn` show it |
 
 ## Roadmap

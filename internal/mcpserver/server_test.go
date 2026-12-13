@@ -181,6 +181,13 @@ func TestInitAndToolSchemas(t *testing.T) {
 			t.Fatalf("server Instructions lack %q: %q", phrase, initRes.Instructions)
 		}
 	}
+	domPath, err := filepath.EvalSymlinks(env.bin)
+	if err != nil {
+		domPath = env.bin
+	}
+	if !filepath.IsAbs(domPath) || !strings.Contains(initRes.Instructions, domPath+" wait ") {
+		t.Fatalf("server Instructions lack absolute dom wait command (%q): %q", domPath, initRes.Instructions)
+	}
 
 	listed, err := env.session.ListTools(ctx, &mcp.ListToolsParams{})
 	if err != nil {
@@ -347,9 +354,13 @@ func TestSlowTurnAndAsyncFanOut(t *testing.T) {
 	if tr.DurationMs <= 0 {
 		t.Fatalf("duration_ms = %d, want > 0", tr.DurationMs)
 	}
+	domPath, err := filepath.EvalSymlinks(env.bin)
+	if err != nil {
+		domPath = env.bin
+	}
 	checkRunningHint := func(where string, hint string) {
 		t.Helper()
-		if !strings.Contains(hint, tr.TurnID) || !strings.Contains(hint, "wait_turn") || !strings.Contains(hint, "will not notify") {
+		if !filepath.IsAbs(domPath) || !strings.Contains(hint, domPath+" wait "+tr.TurnID) || !strings.Contains(hint, tr.TurnID) || !strings.Contains(hint, "wait_turn") || !strings.Contains(hint, "will not notify") {
 			t.Fatalf("%s running_hint = %q", where, hint)
 		}
 	}

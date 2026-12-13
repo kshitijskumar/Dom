@@ -358,7 +358,7 @@ func TestSkillsCarryTheNoWakeUpRule(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, phrase := range []string{"never notifies", "keep calling wait_turn", "before you end your turn"} {
+		for _, phrase := range []string{"wait", "--any", "running_hint", "never notifies", "keep calling wait_turn", "before you end your turn"} {
 			if !strings.Contains(string(b), phrase) {
 				t.Errorf("%s skill lacks %q", h, phrase)
 			}

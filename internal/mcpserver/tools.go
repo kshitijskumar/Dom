@@ -169,8 +169,9 @@ type listCursor struct {
 }
 
 type handlers struct {
-	eng *engine.Engine
-	now func() time.Time
+	eng    *engine.Engine
+	now    func() time.Time
+	domCmd string
 }
 
 func (h *handlers) register(s *mcp.Server) {
@@ -583,7 +584,7 @@ func (h *handlers) turnResponseFromTurn(t store.Turn, progress string, slice *st
 	}
 	if t.Status == store.StatusRunning {
 		resp.Progress = progress
-		resp.RunningHint = runningHint(t.TurnID)
+		resp.RunningHint = h.runningHint(t.TurnID)
 	}
 	if slice != nil {
 		resp.Content = slice.Content
@@ -623,8 +624,8 @@ func truncationHint(sessionID string, turnNumber int, nextOffset int64) string {
 	return fmt.Sprintf("Output truncated. Call get_session with session_id=%q, turn_number=%d, offset=%d to read more.", sessionID, turnNumber, nextOffset)
 }
 
-func runningHint(turnID string) string {
-	return fmt.Sprintf("Still running. dom will not notify you when it finishes; call wait_turn with turn_id %s until the status is no longer running before you end your turn.", turnID)
+func (h *handlers) runningHint(turnID string) string {
+	return fmt.Sprintf("Still running. Run `%s wait %s` as a background shell task to be woken when it finishes. dom will not notify you via MCP; if background shell tasks are unavailable, call wait_turn with turn_id %s until the status is no longer running before you end your turn.", h.domCmd, turnID, turnID)
 }
 
 func resolveWaitSeconds(req *int, configDefault, minSecs int) (int, error) {

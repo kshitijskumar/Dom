@@ -26,8 +26,9 @@ dom delegates a task to a local provider CLI (claude, agy, codex) in a detached 
 
 ## Waiting for results
 
-dom never notifies you when a turn finishes, and nothing wakes you later.
+dom never notifies you over MCP when a turn finishes.
 
-- If you need the result, keep calling wait_turn until status is `completed`, `failed`, `timed_out` or `cancelled` before you end your turn.
-- Fan-out: loop `wait_turn` over every running handle until all are done.
-- If you must hand back while turns are still running, list their `session_id` / `turn_id`, say they are still running, and say how to collect them (`wait_turn`, or `dom logs <session-id>` in a terminal).
+- **Interactive sessions (CLI, Desktop Code tab, Remote Control):** when `start_session` or `continue_session` returns `status: "running"`, launch the exact `<dom> wait <turn_id>` command shown in `running_hint` (or the MCP server instructions, using its absolute path so Desktop/IDE minimal `PATH` works) with `Bash` (`run_in_background: true`), and then end your turn. Claude Code wakes you automatically when the background command exits.
+- **Fan-out:** pass all running IDs to one background command (`<dom> wait <id1> <id2> ...`) to wake when all finish, add `--any` to wake as soon as the first finishes, or launch one background `Bash` command per handle.
+- **Fallback (print mode `claude -p`, or when Bash is unavailable):** nothing wakes you later — keep calling wait_turn until status is `completed`, `failed`, `timed_out` or `cancelled` before you end your turn (for fan-out, loop `wait_turn` over every running handle).
+- **Handing back early:** if you must hand back while turns are still running, list their `session_id` / `turn_id`, say they are still running, and say how to collect them (`wait_turn`, or `dom logs <session-id>` in a terminal).

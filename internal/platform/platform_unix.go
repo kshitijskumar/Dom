@@ -10,6 +10,7 @@ package platform
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -182,3 +183,19 @@ func BinarySearchDirs() []string {
 // MaxArgBytes returns the maximum safe byte length of a single CLI argument on
 // Unix platforms (below Linux's 128 KiB MAX_ARG_STRLEN).
 func MaxArgBytes() int { return 120 << 10 }
+
+// SelfExecutable returns the absolute path of the running binary with symlinks resolved.
+func SelfExecutable() (string, error) {
+	p, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	p, err = filepath.EvalSymlinks(p)
+	if err != nil {
+		return "", err
+	}
+	if !filepath.IsAbs(p) {
+		return "", fmt.Errorf("executable path %q is not absolute", p)
+	}
+	return p, nil
+}

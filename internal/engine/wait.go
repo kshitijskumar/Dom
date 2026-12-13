@@ -20,6 +20,12 @@ type WaitRequest struct {
 	WaitSeconds int // 0 = config default
 }
 
+// WaitTarget identifies a turn to wait on. An empty TurnID means the session's latest turn.
+type WaitTarget struct {
+	SessionID string
+	TurnID    string
+}
+
 // WaitResult is a turn plus progress and the first slice of its output.
 type WaitResult struct {
 	Turn     store.Turn
@@ -48,6 +54,55 @@ func (e *Engine) resolveTurn(sid, turnID string) (store.Turn, error) {
 	return t, err
 }
 
+// WaitTurns blocks until targets satisfy the completion condition (all targets
+// terminal when any is false; at least one target terminal when any is true),
+// or until ctx is cancelled. Results are returned in the same order as targets;
+// under any==true, unfinished targets carry StatusRunning and latest Progress.
+func (e *Engine) WaitTurns(ctx context.Context, targets []WaitTarget, any bool) ([]WaitResult, error) {
+	if len(targets) == 0 {
+		return nil, errs.New(errs.CodeInvalidRequest, "at least one target is required")
+	}
+	results := make([]WaitResult, len(targets))
+	done := make([]bool, len(targets))
+	doneCount := 0
+
+	tick := time.NewTicker(e.opts.PollInterval)
+	defer tick.Stop()
+	for {
+		reconciled := make(map[string]struct{}, len(targets))
+		for i, target := range targets {
+			if done[i] {
+				continue
+			}
+			if _, ok := reconciled[target.SessionID]; !ok {
+				e.reconcile(target.SessionID)
+				reconciled[target.SessionID] = struct{}{}
+			}
+			t, err := e.resolveTurn(target.SessionID, target.TurnID)
+			if err != nil {
+				return nil, err
+			}
+			res, err := e.waitResult(t)
+			if err != nil {
+				return nil, err
+			}
+			results[i] = res
+			if t.Status.Terminal() {
+				done[i] = true
+				doneCount++
+			}
+		}
+		if (any && doneCount > 0) || doneCount == len(targets) {
+			return results, nil
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-tick.C:
+		}
+	}
+}
+
 // WaitTurn blocks until the turn is terminal or wait_seconds elapse, in
 // which case it returns the running turn with its latest progress.
 func (e *Engine) WaitTurn(ctx context.Context, r WaitRequest) (WaitResult, error) {
@@ -55,27 +110,20 @@ func (e *Engine) WaitTurn(ctx context.Context, r WaitRequest) (WaitResult, error
 	if secs <= 0 {
 		secs = e.cfg.DefaultWaitSeconds
 	}
-	deadline := time.NewTimer(config.Seconds(secs))
-	defer deadline.Stop()
-	tick := time.NewTicker(e.opts.PollInterval)
-	defer tick.Stop()
-	for {
-		e.reconcile(r.SessionID)
-		t, err := e.resolveTurn(r.SessionID, r.TurnID)
-		if err != nil {
-			return WaitResult{}, err
-		}
-		if t.Status.Terminal() {
-			return e.waitResult(t)
-		}
-		select {
-		case <-ctx.Done():
-			return WaitResult{}, ctx.Err()
-		case <-deadline.C:
-			return e.waitResult(t)
-		case <-tick.C:
-		}
+	waitCtx, cancel := context.WithTimeout(ctx, config.Seconds(secs))
+	defer cancel()
+	res, err := e.WaitTurns(waitCtx, []WaitTarget{{SessionID: r.SessionID, TurnID: r.TurnID}}, false)
+	if err == nil {
+		return res[0], nil
 	}
+	if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+		t, rerr := e.resolveTurn(r.SessionID, r.TurnID)
+		if rerr != nil {
+			return WaitResult{}, rerr
+		}
+		return e.waitResult(t)
+	}
+	return WaitResult{}, err
 }
 
 func (e *Engine) waitResult(t store.Turn) (WaitResult, error) {

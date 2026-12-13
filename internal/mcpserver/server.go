@@ -10,17 +10,20 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/kshitijskumar/dom/internal/engine"
+	"github.com/kshitijskumar/dom/internal/platform"
 	"github.com/kshitijskumar/dom/internal/provider"
 	"github.com/kshitijskumar/dom/internal/version"
 )
 
-const serverInstructions = `dom delegates tasks to configured provider CLIs (claude, agy, codex) in detached background turns.
+func buildServerInstructions(domCmd string) string {
+	return `dom delegates tasks to configured provider CLIs (claude, agy, codex) in detached background turns.
 
 Routing guidance (advisory — all valid requests for any configured provider execute unconditionally):
 - In Claude Code: prefer native subagents for Claude models; use dom for other providers (agy, codex) or when explicitly requested.
@@ -28,16 +31,18 @@ Routing guidance (advisory — all valid requests for any configured provider ex
 
 Execution model:
 - start_session and continue_session wait up to wait_seconds (default 25s, max 50s) and return status "completed" if done or "running" with a handle if still in flight. Pass wait_seconds: 0 for immediate parallel fan-out.
-- Use wait_turn to long-poll an in-flight turn until completion or wait expiry.
+- On Claude Code and Antigravity interactive sessions, when a turn returns "running", run ` + "`" + domCmd + ` wait <turn_id>` + "`" + ` (or ` + "`" + domCmd + ` wait <id1> <id2> ...` + "`" + `, optionally with ` + "`--any`" + `, for fan-out) as a background shell task and end your turn; the harness wakes you automatically when it exits.
 - Outputs larger than max_inline_output_bytes (default 32 KB) are truncated on a valid UTF-8 boundary; use get_session with offset and max_bytes to read the full response losslessly.
-- dom never notifies you when a turn finishes, and nothing wakes you later. If you need the result, keep calling wait_turn until status is completed, failed, timed_out or cancelled before you end your turn. For fan-out, loop wait_turn over every running handle until all are done.
-- If you must hand back while turns are still running, list their session_id/turn_id, say they are still running, and say how to collect them (wait_turn, or `+"`dom logs <session-id>`"+` in a terminal).
+- dom never notifies you over MCP when a turn finishes, and on surfaces without background-task wake-up (print modes, Codex, or shell-restricted sessions) nothing wakes you later: keep calling wait_turn until status is completed, failed, timed_out or cancelled before you end your turn (for fan-out, loop wait_turn over every running handle).
+- If you must hand back while turns are still running, list their session_id/turn_id, say they are still running, and say how to collect them (wait_turn, or ` + "`dom logs <session-id>`" + ` in a terminal).
 - Use cancel_turn to stop a running turn (cascades to descendant turns by default).`
+}
 
 // Options configures the MCP server. Zero values select production defaults.
 type Options struct {
-	Now    func() time.Time // default time.Now
-	Logger *slog.Logger     // default stderr Warn logger
+	Now     func() time.Time // default time.Now
+	Logger  *slog.Logger     // default stderr Warn logger
+	DomPath string           // default platform.SelfExecutable(), falling back to "dom"
 }
 
 // Main is the `dom mcp` CLI entry point. It rejects unexpected arguments (exit 2),
@@ -78,16 +83,35 @@ func NewServer(eng *engine.Engine, opts Options) *mcp.Server {
 	if opts.Logger == nil {
 		opts.Logger = defaultLogger()
 	}
+	domPath := opts.DomPath
+	if domPath == "" {
+		if p, err := platform.SelfExecutable(); err == nil {
+			domPath = p
+		} else {
+			domPath = "dom"
+		}
+	}
+	domCmd := shellQuote(domPath)
 	s := mcp.NewServer(
 		&mcp.Implementation{Name: "dom", Version: version.Version},
 		&mcp.ServerOptions{
-			Instructions: serverInstructions,
+			Instructions: buildServerInstructions(domCmd),
 			Logger:       opts.Logger,
 		},
 	)
-	h := &handlers{eng: eng, now: opts.Now}
+	h := &handlers{eng: eng, now: opts.Now, domCmd: domCmd}
 	h.register(s)
 	return s
+}
+
+func shellQuote(s string) string {
+	if s == "" {
+		return "''"
+	}
+	if !strings.ContainsAny(s, " \t\n'\"\\$`!*?&;|<>()[]{}") {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // Run serves the dom MCP server over transport until ctx is cancelled or the

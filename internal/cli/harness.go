@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/kshitijskumar/dom/internal/config"
+	"github.com/kshitijskumar/dom/internal/platform"
 	"github.com/kshitijskumar/dom/internal/provider"
 )
 
@@ -151,18 +152,7 @@ func currentHome() (string, error) {
 
 // domExecutable is the absolute path of the running dom with symlinks resolved.
 func domExecutable() (string, error) {
-	p, err := os.Executable()
-	if err != nil {
-		return "", err
-	}
-	p, err = filepath.EvalSymlinks(p)
-	if err != nil {
-		return "", err
-	}
-	if !filepath.IsAbs(p) {
-		return "", fmt.Errorf("dom path %q is not absolute", p)
-	}
-	return p, nil
+	return platform.SelfExecutable()
 }
 
 // runHarness runs a harness CLI with an argv array and returns its combined output.
