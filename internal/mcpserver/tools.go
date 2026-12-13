@@ -382,7 +382,7 @@ func (h *handlers) cancelTurn(ctx context.Context, _ *mcp.CallToolRequest, in Ca
 }
 
 func (h *handlers) listSessions(ctx context.Context, _ *mcp.CallToolRequest, in ListSessionsInput) (*mcp.CallToolResult, any, error) {
-	if in.Status != "" && !validTurnStatus(store.TurnStatus(in.Status)) {
+	if in.Status != "" && !store.TurnStatus(in.Status).Valid() {
 		return toolError(errs.CodeInvalidRequest, fmt.Sprintf("invalid status %q (want running, completed, failed, timed_out, or cancelled)", in.Status), nil), nil, nil
 	}
 	limit := defaultListLimit
@@ -665,14 +665,6 @@ func routingAdvisory(callerHarness, resolvedProvider string) string {
 	default:
 		return ""
 	}
-}
-
-func validTurnStatus(s store.TurnStatus) bool {
-	switch s {
-	case store.StatusRunning, store.StatusCompleted, store.StatusFailed, store.StatusTimedOut, store.StatusCancelled:
-		return true
-	}
-	return false
 }
 
 func encodeCursor(c listCursor) string {

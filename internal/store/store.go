@@ -43,6 +43,15 @@ const (
 	StatusCancelled TurnStatus = "cancelled"
 )
 
+// Valid reports whether s is one of the five turn states.
+func (s TurnStatus) Valid() bool {
+	switch s {
+	case StatusRunning, StatusCompleted, StatusFailed, StatusTimedOut, StatusCancelled:
+		return true
+	}
+	return false
+}
+
 // Terminal reports whether the turn has ended.
 func (s TurnStatus) Terminal() bool { return s != StatusRunning && s != "" }
 

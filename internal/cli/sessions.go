@@ -24,14 +24,6 @@ const timeFormat = "2006-01-02 15:04:05"
 // logSlice is how much output logs reads per call when printing a whole turn.
 const logSlice = 1 << 20
 
-func validStatus(s store.TurnStatus) bool {
-	switch s {
-	case store.StatusRunning, store.StatusCompleted, store.StatusFailed, store.StatusTimedOut, store.StatusCancelled:
-		return true
-	}
-	return false
-}
-
 // sessionRow is the JSON form of a listed session.
 type sessionRow struct {
 	store.Session
@@ -47,7 +39,7 @@ func runSessions(args []string, reg provider.Registry) int {
 	if _, err := parseArgs(fs, args, 0); err != nil {
 		return parseExit(err)
 	}
-	if *status != "" && !validStatus(store.TurnStatus(*status)) {
+	if *status != "" && !store.TurnStatus(*status).Valid() {
 		return usageErr("--status must be one of running, completed, failed, timed_out, cancelled")
 	}
 	eng, err := openEngine(reg)
