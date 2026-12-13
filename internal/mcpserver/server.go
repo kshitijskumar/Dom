@@ -23,6 +23,7 @@ import (
 	"github.com/kshitijskumar/dom/internal/version"
 )
 
+// buildServerInstructions formats the MCP server instructions for top-level or nested callers.
 func buildServerInstructions(domCmd string, nested bool) string {
 	waitLine := "- Use wait_turn to long-poll an in-flight turn until completion or wait expiry.\n"
 	fallbackLine := "- dom never notifies you when a turn finishes, and nothing wakes you later. If you need the result, keep calling wait_turn until status is completed, failed, timed_out or cancelled before you end your turn. For fan-out, loop wait_turn over every running handle until all are done.\n"
@@ -115,6 +116,7 @@ func NewServer(eng *engine.Engine, opts Options) *mcp.Server {
 	return s
 }
 
+// shellQuote quotes s for POSIX sh when it contains whitespace or metacharacters.
 func shellQuote(s string) string {
 	if s == "" {
 		return "''"

@@ -14,6 +14,7 @@ import (
 	"github.com/kshitijskumar/dom/internal/store"
 )
 
+// waitRow is the JSON output row for dom wait.
 type waitRow struct {
 	SessionID       string             `json:"session_id"`
 	TurnID          string             `json:"turn_id"`
@@ -111,6 +112,7 @@ func runWait(args []string, reg provider.Registry) int {
 	return exitOK
 }
 
+// parseWaitTargets validates and deduplicates session/turn target arguments.
 func parseWaitTargets(pos []string) ([]engine.WaitTarget, error) {
 	seen := make(map[engine.WaitTarget]struct{}, len(pos))
 	targets := make([]engine.WaitTarget, 0, len(pos))
@@ -129,6 +131,7 @@ func parseWaitTargets(pos []string) ([]engine.WaitTarget, error) {
 	return targets, nil
 }
 
+// toWaitRow converts an engine WaitResult into its JSON row representation.
 func toWaitRow(res engine.WaitResult) waitRow {
 	t := res.Turn
 	row := waitRow{
@@ -157,10 +160,12 @@ func toWaitRow(res engine.WaitResult) waitRow {
 	return row
 }
 
+// logsPointer formats the follow-up command hint for truncated wait output.
 func logsPointer(sid string, turn int, offset int64) string {
 	return fmt.Sprintf("dom logs %s --turn %d --offset %d or MCP get_session", sid, turn, offset)
 }
 
+// waitDurationMs returns the recorded turn duration or elapsed time while running.
 func waitDurationMs(t store.Turn) int64 {
 	if t.Status.Terminal() {
 		return t.DurationMs

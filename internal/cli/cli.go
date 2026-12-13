@@ -151,6 +151,7 @@ func openEngine(reg provider.Registry) (*engine.Engine, error) {
 	return eng, nil
 }
 
+// parseTarget parses a positional argument as a turn ID or session ID.
 func parseTarget(arg string) (sessionID, turnID string, err error) {
 	if sid, _, perr := store.ParseTurnID(arg); perr == nil {
 		return sid, arg, nil
