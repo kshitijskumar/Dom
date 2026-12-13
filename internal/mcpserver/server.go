@@ -45,10 +45,10 @@ Execution model:
 
 // Options configures the MCP server. Zero values select production defaults.
 type Options struct {
-	Now     func() time.Time     // default time.Now
-	Logger  *slog.Logger         // default stderr Warn logger
-	DomPath string               // default platform.SelfExecutable(), falling back to "dom"
-	Getenv  func(string) string  // default os.Getenv
+	Now     func() time.Time    // default time.Now
+	Logger  *slog.Logger        // default stderr Warn logger
+	DomPath string              // default platform.SelfExecutable(), falling back to "dom"
+	Getenv  func(string) string // default os.Getenv
 }
 
 // Main is the `dom mcp` CLI entry point. It rejects unexpected arguments (exit 2),
