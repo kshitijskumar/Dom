@@ -378,3 +378,18 @@ func TestPruneSessionSkipsRunning(t *testing.T) {
 	}
 	wait(t, e.Engine, r.Session.ID, r.Turn.TurnID)
 }
+
+func TestPruneReportsRemovalFailure(t *testing.T) {
+	e := testutil.NewEnv(t)
+	a := start(t, e, nil, "", sc{})
+	wait(t, e.Engine, a.Session.ID, a.Turn.TurnID)
+	dir := filepath.Join(e.Data, "sessions")
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(dir, 0o700)
+	res, err := e.Engine.Prune(ctx(), engine.PruneRequest{SessionID: a.Session.ID})
+	if err == nil || len(res.Removed) != 0 {
+		t.Fatalf("removal failure not reported: %v %v", res, err)
+	}
+}

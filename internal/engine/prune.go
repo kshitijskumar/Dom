@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/kshitijskumar/dom/internal/store"
@@ -30,6 +31,7 @@ type PruneResult struct {
 // session does.
 func (e *Engine) Prune(ctx context.Context, r PruneRequest) (PruneResult, error) {
 	var res PruneResult
+	var errAll error
 	ttl := r.OlderThan
 	if ttl <= 0 {
 		ttl = e.cfg.RetentionTTL()
@@ -76,7 +78,11 @@ func (e *Engine) Prune(ctx context.Context, r PruneRequest) (PruneResult, error)
 		}
 		if t, terr := e.latestTurn(id); terr == nil && t.Status == store.StatusRunning {
 			res.Skipped = append(res.Skipped, id)
-		} else if r.DryRun || e.st.RemoveSession(sess) == nil {
+		} else if r.DryRun {
+			res.Removed = append(res.Removed, id)
+		} else if err := e.st.RemoveSession(sess); err != nil {
+			errAll = errors.Join(errAll, fmt.Errorf("remove session %s: %w", id, err))
+		} else {
 			res.Removed = append(res.Removed, id)
 		}
 		lock.Close()
@@ -84,7 +90,7 @@ func (e *Engine) Prune(ctx context.Context, r PruneRequest) (PruneResult, error)
 	if !r.DryRun {
 		e.st.RemoveDanglingCwdMarkers()
 	}
-	return res, nil
+	return res, errAll
 }
 
 // qualifies reports whether a session whose lock is held would otherwise be
