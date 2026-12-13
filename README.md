@@ -111,12 +111,12 @@ dom version
 
 | Surface | Background `dom wait` wakes caller? | Guidance |
 |---|---|---|
-| Claude Code CLI | Yes (`Bash` `run_in_background: true`) | Launch `<dom> wait` in background and end turn |
-| Claude Code Desktop (Code tab) | Yes (`Bash` `run_in_background: true`) | Launch `<dom> wait` in background and end turn |
-| Claude Code Remote Control | Yes (`Bash` `run_in_background: true`) | Launch `<dom> wait` in background and end turn |
-| Antigravity CLI | Yes (`run_command` backgrounded) | Launch `<dom> wait` in background and end turn |
-| Antigravity Desktop / IDE | Yes (`run_command` backgrounded) | Launch `<dom> wait` in background and end turn |
-| Antigravity Remote Control | Yes (`run_command` backgrounded) | Launch `<dom> wait` in background and end turn |
+| Claude Code CLI | Unverified (expected Yes via `Bash` `run_in_background: true`) | Launch `<dom> wait` in background and end turn |
+| Claude Code Desktop (Code tab) | Unverified (expected Yes via `Bash` `run_in_background: true`) | Launch `<dom> wait` in background and end turn |
+| Claude Code Remote Control | Unverified (expected Yes via `Bash` `run_in_background: true`) | Launch `<dom> wait` in background and end turn |
+| Antigravity CLI | Unverified in live session (contract-verified via `run_command` backgrounding) | Launch `<dom> wait` in background and end turn |
+| Antigravity Desktop / IDE | Unverified (expected Yes via `run_command` backgrounding) | Launch `<dom> wait` in background and end turn |
+| Antigravity Remote Control | Unverified (expected Yes via `run_command` backgrounding) | Launch `<dom> wait` in background and end turn |
 | Print modes (`claude -p`, `agy -p`), Codex, shell-restricted | No | Keep polling `wait_turn` until terminal |
 
 ## Using dom from Codex (post-v1, manual)
