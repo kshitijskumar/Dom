@@ -119,6 +119,8 @@ dom version
 | Antigravity Remote Control | Unverified (expected Yes via `run_command` backgrounding) | Launch `<dom> wait` in background and end turn |
 | Print modes (`claude -p`, `agy -p`), Codex, shell-restricted | No | Keep polling `wait_turn` until terminal |
 
+**Mechanisms considered:** `dom wait` as a harness background shell task was chosen because both harnesses natively wake the model when a backgrounded shell command exits and require no harness config-file edits. `Stop` hooks were rejected (neither `claude` 2.1.288 nor `agy` 1.5.30 provides a CLI subcommand to install/remove hooks without directly editing harness config files, and a `Stop` hook blocks turn end rather than waking later). MCP notifications / resource subscriptions were rejected because they are passive over stdio and do not start a new model turn.
+
 ## Using dom from Codex (post-v1, manual)
 
 Codex is a target in v1, not an installed caller. To call dom from Codex, add to `~/.codex/config.toml`:
