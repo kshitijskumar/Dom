@@ -3,7 +3,7 @@ package main
 import "testing"
 
 func TestRunRejectsUnknownCommands(t *testing.T) {
-	for _, args := range [][]string{nil, {"sessions"}, {"--help"}} {
+	for _, args := range [][]string{nil, {"--help"}, {"bogus"}} {
 		if got := run(args); got != 2 {
 			t.Errorf("run(%v) = %d, want 2", args, got)
 		}

@@ -29,6 +29,10 @@ func main() {
 
 	args := os.Args[1:]
 
+	if (provider == "claude" || provider == "agy") && len(args) > 0 && args[0] == "mcp" {
+		os.Exit(handleMCP(provider, args[1:]))
+	}
+
 	// Handle --version probe for agy.
 	if provider == "agy" && len(args) == 1 && args[0] == "--version" {
 		v := os.Getenv("MOCKCLI_AGY_VERSION")

@@ -3,10 +3,10 @@
 package main
 
 import (
-	"fmt"
 	"os"
 
 	provideradapters "github.com/kshitijskumar/dom/internal/adapters"
+	"github.com/kshitijskumar/dom/internal/cli"
 	"github.com/kshitijskumar/dom/internal/mcpserver"
 	"github.com/kshitijskumar/dom/internal/provider"
 	"github.com/kshitijskumar/dom/internal/runner"
@@ -28,6 +28,5 @@ func run(args []string) int {
 			return runner.Main(args[1:], adapters())
 		}
 	}
-	fmt.Fprintln(os.Stderr, "usage: dom mcp")
-	return 2
+	return cli.Main(args, adapters())
 }
