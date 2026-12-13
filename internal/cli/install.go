@@ -97,7 +97,7 @@ func runInstall(args []string, reg provider.Registry) int {
 	if err != nil {
 		return failure("%v", err)
 	}
-	domPath, err := domExecutable()
+	domPath, err := platform.SelfExecutable()
 	if err != nil {
 		return failure("%v", err)
 	}

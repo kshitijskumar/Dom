@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/kshitijskumar/dom/internal/config"
-	"github.com/kshitijskumar/dom/internal/platform"
 	"github.com/kshitijskumar/dom/internal/provider"
 )
 
@@ -148,11 +147,6 @@ func currentHome() (string, error) {
 		return "", fmt.Errorf("cannot determine the home directory: %v", err)
 	}
 	return home, nil
-}
-
-// domExecutable is the absolute path of the running dom with symlinks resolved.
-func domExecutable() (string, error) {
-	return platform.SelfExecutable()
 }
 
 // runHarness runs a harness CLI with an argv array and returns its combined output.

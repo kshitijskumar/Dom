@@ -75,7 +75,7 @@ func doctorChecks(ctx context.Context, reg provider.Registry) []check {
 		out = append(out, check{Name: name, Status: status, Detail: detail, Fix: fix})
 	}
 
-	domPath, err := domExecutable()
+	domPath, err := platform.SelfExecutable()
 	if err != nil {
 		add("dom binary", statusFail, err.Error(), "")
 	} else {
