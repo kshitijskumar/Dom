@@ -20,16 +20,18 @@ import (
 	"github.com/kshitijskumar/dom/internal/version"
 )
 
+type checkStatus string
+
 const (
-	statusPass = "pass"
-	statusWarn = "warn"
-	statusFail = "fail"
+	statusPass checkStatus = "pass"
+	statusWarn checkStatus = "warn"
+	statusFail checkStatus = "fail"
 )
 
 // check is one doctor result.
 type check struct {
 	Name   string `json:"name"`
-	Status string `json:"status"` // pass | warn | fail
+	Status checkStatus `json:"status"` // pass | warn | fail
 	Detail string `json:"detail"`
 	Fix    string `json:"fix,omitempty"`
 }
@@ -55,7 +57,7 @@ func runDoctor(args []string, reg provider.Registry) int {
 		}
 	} else {
 		for _, c := range checks {
-			fmt.Printf("[%s] %s: %s\n", strings.ToUpper(c.Status), c.Name, c.Detail)
+			fmt.Printf("[%s] %s: %s\n", strings.ToUpper(string(c.Status)), c.Name, c.Detail)
 			if c.Fix != "" {
 				fmt.Printf("       fix: %s\n", c.Fix)
 			}
@@ -69,7 +71,7 @@ func runDoctor(args []string, reg provider.Registry) int {
 
 func doctorChecks(ctx context.Context, reg provider.Registry) []check {
 	var out []check
-	add := func(name, status, detail, fix string) {
+	add := func(name string, status checkStatus, detail, fix string) {
 		out = append(out, check{Name: name, Status: status, Detail: detail, Fix: fix})
 	}
 
