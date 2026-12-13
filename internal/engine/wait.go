@@ -63,6 +63,7 @@ func (e *Engine) WaitTurns(ctx context.Context, targets []WaitTarget, any bool) 
 		return nil, errs.New(errs.CodeInvalidRequest, "at least one target is required")
 	}
 	results := make([]WaitResult, len(targets))
+	turns := make([]store.Turn, len(targets))
 	done := make([]bool, len(targets))
 	doneCount := 0
 
@@ -82,17 +83,28 @@ func (e *Engine) WaitTurns(ctx context.Context, targets []WaitTarget, any bool) 
 			if err != nil {
 				return nil, err
 			}
-			res, err := e.waitResult(t)
-			if err != nil {
-				return nil, err
-			}
-			results[i] = res
+			turns[i] = t
 			if t.Status.Terminal() {
+				res, err := e.waitResult(t)
+				if err != nil {
+					return nil, err
+				}
+				results[i] = res
 				done[i] = true
 				doneCount++
 			}
 		}
 		if (any && doneCount > 0) || doneCount == len(targets) {
+			for i := range targets {
+				if done[i] {
+					continue
+				}
+				res, err := e.waitResult(turns[i])
+				if err != nil {
+					return nil, err
+				}
+				results[i] = res
+			}
 			return results, nil
 		}
 		select {
