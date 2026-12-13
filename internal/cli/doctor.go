@@ -30,10 +30,10 @@ const (
 
 // check is one doctor result.
 type check struct {
-	Name   string `json:"name"`
+	Name   string      `json:"name"`
 	Status checkStatus `json:"status"` // pass | warn | fail
-	Detail string `json:"detail"`
-	Fix    string `json:"fix,omitempty"`
+	Detail string      `json:"detail"`
+	Fix    string      `json:"fix,omitempty"`
 }
 
 const versionProbeTimeout = 5 * time.Second
