@@ -273,7 +273,11 @@ func uninstallMCP(r *report, h harness, reg provider.Registry, cfg config.Config
 
 func uninstallSkill(r *report, h harness) {
 	if _, err := os.Stat(h.skillDir); err != nil {
-		r.say("skill: not installed")
+		if errors.Is(err, fs.ErrNotExist) {
+			r.say("skill: not installed")
+		} else {
+			r.fail("skill: %v", err)
+		}
 		return
 	}
 	if r.dry {
