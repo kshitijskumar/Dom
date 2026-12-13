@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"strings"
 	"time"
@@ -36,7 +35,7 @@ type waitRow struct {
 
 func runWait(args []string, reg provider.Registry) int {
 	fs := newFlagSet("wait")
-	_ = fs.Bool("all", false, "wait for all targets (default)")
+	allMode := fs.Bool("all", false, "wait for all targets (default)")
 	anyMode := fs.Bool("any", false, "return as soon as any target reaches a terminal status")
 	timeout := fs.Duration("timeout", 0, "maximum time to wait (0 = no timeout)")
 	asJSON := fs.Bool("json", false, "print JSON")
@@ -45,9 +44,7 @@ func runWait(args []string, reg provider.Registry) int {
 	if err != nil {
 		return parseExit(err)
 	}
-	set := map[string]bool{}
-	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
-	if set["all"] && set["any"] {
+	if *allMode && *anyMode {
 		return usageErr("--all and --any cannot be combined")
 	}
 	if *timeout < 0 {
