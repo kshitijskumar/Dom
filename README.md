@@ -115,7 +115,7 @@ args = ["mcp"]
 env_vars = ["DOM_DEPTH", "DOM_PARENT_SESSION_ID", "DOM_MAX_CHILD_PERMISSION"]
 ```
 
-`env_vars` forwards dom's nesting variables so depth and permission ceilings survive a Codex hop. Then point Codex's global instructions at the routing rules in `internal/cli/assets/claude/SKILL.md`.
+`env_vars` forwards dom's nesting variables so depth and permission ceilings survive a Codex hop. Then add routing rules to Codex's global instructions: keep Codex / OpenAI work native, and route Claude and Gemini / Antigravity work through the `dom` tools (the routing skills dom installs for Claude Code and Antigravity have the same calling guidance). Use `read-only` by default, always pass the absolute workspace path as `cwd`, page truncated output with `get_session` `offset` / `max_bytes`, and reuse `continue_session` with the stored `session_id` for follow-ups.
 
 ## v1 acceptance checklist (manual)
 
