@@ -24,14 +24,6 @@ type report struct {
 
 func (r *report) say(format string, a ...any) { fmt.Printf("  "+format+"\n", a...) }
 
-// would prefixes a planned action in a dry run.
-func (r *report) would(verb string) string {
-	if r.dry {
-		return "would " + verb
-	}
-	return verb
-}
-
 func (r *report) fail(format string, a ...any) {
 	r.failed = true
 	fmt.Printf("  FAIL "+format+"\n", a...)
