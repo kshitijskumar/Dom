@@ -503,11 +503,21 @@ func TestWaitTargetRemovedMidWaitFailsFast(t *testing.T) {
 	waitForFile(t, ready)
 	defer s.domtest("cancel", slow.Session.ID)
 
-	go func() {
-		time.Sleep(120 * time.Millisecond)
-		_ = os.RemoveAll(filepath.Join(s.e.Data, "sessions", slow.Session.ID))
-	}()
-
-	s.domtest("wait", slow.Turn.TurnID, fast.Turn.TurnID).expect(t, 1)
+	cmd := exec.Command(s.e.Domtest, "wait", slow.Turn.TurnID, fast.Turn.TurnID)
+	cmd.Dir = s.e.Cwd
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(250 * time.Millisecond)
+	if err := syscall.Kill(cmd.Process.Pid, 0); err != nil {
+		t.Fatalf("dom wait exited before mid-wait removal: %v", err)
+	}
+	if err := os.RemoveAll(filepath.Join(s.e.Data, "sessions", slow.Session.ID)); err != nil {
+		t.Fatal(err)
+	}
+	err := cmd.Wait()
+	if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 1 {
+		t.Fatalf("expected exit 1 after mid-wait removal, got %v", err)
+	}
 	s.domtest("logs", fast.Session.ID).expect(t, 0).contains(t, "fast-readable")
 }
