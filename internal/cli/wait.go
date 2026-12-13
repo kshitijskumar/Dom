@@ -114,18 +114,25 @@ func runWait(args []string, reg provider.Registry) int {
 	return exitOK
 }
 
+func parseTarget(arg string) (sessionID, turnID string, err error) {
+	if sid, _, perr := store.ParseTurnID(arg); perr == nil {
+		return sid, arg, nil
+	}
+	if store.ValidSessionID(arg) {
+		return arg, "", nil
+	}
+	return "", "", fmt.Errorf("%q is neither a session id nor a turn id", arg)
+}
+
 func parseWaitTargets(pos []string) ([]engine.WaitTarget, error) {
 	seen := make(map[engine.WaitTarget]struct{}, len(pos))
 	targets := make([]engine.WaitTarget, 0, len(pos))
 	for _, arg := range pos {
-		var target engine.WaitTarget
-		if sid, _, err := store.ParseTurnID(arg); err == nil {
-			target = engine.WaitTarget{SessionID: sid, TurnID: arg}
-		} else if store.ValidSessionID(arg) {
-			target = engine.WaitTarget{SessionID: arg}
-		} else {
-			return nil, fmt.Errorf("%q is neither a session id nor a turn id", arg)
+		sid, tid, err := parseTarget(arg)
+		if err != nil {
+			return nil, err
 		}
+		target := engine.WaitTarget{SessionID: sid, TurnID: tid}
 		if _, ok := seen[target]; ok {
 			continue
 		}

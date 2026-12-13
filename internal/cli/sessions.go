@@ -207,13 +207,11 @@ func runCancel(args []string, reg provider.Registry) int {
 		return parseExit(err)
 	}
 	req := engine.CancelRequest{NoCascade: *noCascade}
-	if sid, _, perr := store.ParseTurnID(pos[0]); perr == nil {
-		req.SessionID, req.TurnID = sid, pos[0]
-	} else if store.ValidSessionID(pos[0]) {
-		req.SessionID = pos[0]
-	} else {
-		return usageErr("%q is neither a session id nor a turn id", pos[0])
+	sid, tid, err := parseTarget(pos[0])
+	if err != nil {
+		return usageErr("%v", err)
 	}
+	req.SessionID, req.TurnID = sid, tid
 	eng, err := openEngine(reg)
 	if err != nil {
 		return failure("%v", err)
