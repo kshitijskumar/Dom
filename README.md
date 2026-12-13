@@ -151,8 +151,12 @@ Automated tests cover the CLI surfaces with mock CLIs, and `go test -tags live .
 | Antigravity Remote Control | same as the previous rows | same result remotely |
 | Any harness | a prompt that delegates to a child that delegates again (3 layers) | depth is enforced at `max_depth` and ceilings hold |
 | Any harness | two `workspace-write` turns in one folder | the second is rejected as write-locked; a worktree works |
-| Claude Code and Antigravity (each surface you tested) | ask for a long delegated turn started with `wait_seconds: 0` | the model launches background `dom wait <turn_id>` (using the absolute `dom` path) and ends its turn, then wakes automatically on completion and reads the result with no human prompt |
-| Claude Code and Antigravity (each surface you tested) | fan out 2+ long delegated turns with `wait_seconds: 0` | the model launches background `dom wait <id1> <id2>` (or `--any`, or per-turn background `dom wait`) and wakes to collect every result |
+| Claude Code CLI | ask for a long delegated turn started with `wait_seconds: 0`, and fan out 2+ turns | the model launches background `dom wait <turn_id>` (and `<id1> <id2>` / `--any` for fan-out) using the absolute `dom` path, ends its turn, and wakes automatically to read every result |
+| Claude Code Desktop, Code tab | same as above | same background `dom wait` wake-up and fan-out collection in Desktop Code tab |
+| Claude Code Remote Control | same as above | same background `dom wait` wake-up and fan-out collection from Remote Control |
+| Antigravity CLI | same as above | the model launches background `dom wait <turn_id>` (and fan-out) via `run_command`, ends its turn, and wakes automatically to read every result |
+| Antigravity Desktop / IDE | same as above | same background `dom wait` wake-up and fan-out collection in Desktop / IDE |
+| Antigravity Remote Control | same as above | same background `dom wait` wake-up and fan-out collection from Remote Control |
 | Print mode (`claude -p` / `agy -p`) | ask for a long delegated turn started with `wait_seconds: 0` | the model falls back to `wait_turn` polling until the turn finishes, or ends its turn listing the running `session_id` / `turn_id` |
 | Any harness | start a long turn, disconnect and reconnect | the turn survives; `dom logs <session-id>` and `wait_turn` show it |
 
