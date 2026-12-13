@@ -80,21 +80,16 @@ func doctorChecks(ctx context.Context, reg provider.Registry) []check {
 		add("dom binary", statusPass, domPath+" ("+version.Version+")", "")
 	}
 
-	cfg := config.Default()
-	cfgFile, cerr := configPath()
-	if cerr != nil {
-		add("config", statusFail, cerr.Error(), "")
-	} else {
-		loaded, lerr := config.Load(cfgFile)
-		if lerr == nil {
-			lerr = loaded.Validate(reg.Names())
-		}
-		if lerr != nil {
-			add("config", statusFail, lerr.Error(), "edit "+cfgFile)
-		} else {
-			cfg = loaded
-			add("config", statusPass, cfgFile, "")
-		}
+	cfg, cfgFile, lerr := loadConfig(reg)
+	switch {
+	case lerr != nil && cfgFile == "":
+		cfg = config.Default()
+		add("config", statusFail, lerr.Error(), "")
+	case lerr != nil:
+		cfg = config.Default()
+		add("config", statusFail, lerr.Error(), "edit "+cfgFile)
+	default:
+		add("config", statusPass, cfgFile, "")
 	}
 
 	out = append(out, dirCheck("config dir", platform.ConfigDir), dirCheck("data dir", platform.DataDir))

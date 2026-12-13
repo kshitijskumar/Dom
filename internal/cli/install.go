@@ -71,6 +71,17 @@ func configPath() (string, error) {
 	return filepath.Join(dir, "config.toml"), nil
 }
 
+// loadConfig reads and validates config.toml (a missing file is the defaults).
+func loadConfig(reg provider.Registry) (cfg config.Config, path string, err error) {
+	if path, err = configPath(); err != nil {
+		return config.Default(), "", err
+	}
+	if cfg, err = config.Load(path); err == nil {
+		err = cfg.Validate(reg.Names())
+	}
+	return cfg, path, err
+}
+
 func runInstall(args []string, reg provider.Registry) int {
 	fs := newFlagSet("install")
 	var sel selection
@@ -78,14 +89,7 @@ func runInstall(args []string, reg provider.Registry) int {
 	if _, err := parseArgs(fs, args, 0); err != nil {
 		return parseExit(err)
 	}
-	cfgFile, err := configPath()
-	if err != nil {
-		return failure("%v", err)
-	}
-	cfg, err := config.Load(cfgFile)
-	if err == nil {
-		err = cfg.Validate(reg.Names())
-	}
+	cfg, cfgFile, err := loadConfig(reg)
 	if err != nil {
 		return failure("%v (fix the config: run dom doctor)", err)
 	}
@@ -221,17 +225,10 @@ func runUninstall(args []string, reg provider.Registry) int {
 	if _, err := parseArgs(fs, args, 0); err != nil {
 		return parseExit(err)
 	}
-	cfg := config.Default()
-	if cfgFile, err := configPath(); err == nil {
-		loaded, lerr := config.Load(cfgFile)
-		if lerr == nil {
-			lerr = loaded.Validate(reg.Names())
-		}
-		if lerr != nil {
-			fmt.Fprintf(os.Stderr, "dom: warning: %v; using default settings (run dom doctor)\n", lerr)
-		} else {
-			cfg = loaded
-		}
+	cfg, _, lerr := loadConfig(reg)
+	if lerr != nil {
+		fmt.Fprintf(os.Stderr, "dom: warning: %v; using default settings (run dom doctor)\n", lerr)
+		cfg = config.Default()
 	}
 	home, err := currentHome()
 	if err != nil {
