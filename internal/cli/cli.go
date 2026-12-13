@@ -1,5 +1,5 @@
 // Package cli implements the human-facing dom subcommands: install,
-// uninstall, doctor, sessions, logs, cancel, prune and version.
+// uninstall, doctor, sessions, logs, wait, cancel, prune and version.
 package cli
 
 import (
