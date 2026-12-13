@@ -82,6 +82,60 @@ flowchart LR
 - **Zero repo clutter & strict compliance:** Configuration lives in `~/.config/dom/config.toml` (with zero-config defaults) and session transcripts live in `~/.local/share/dom/` (30-day TTL)—nothing is written to your repositories. Invokes only **unmodified official local CLI binaries**, never reading or exporting OAuth tokens or proxying APIs.
 - **v1 boundaries:** Claude Code and Antigravity are v1 callers (Codex-as-caller plugs in post-v1 via config only); macOS and Linux are verified in v1; no custom UI, non-coding chat tabs, or workflow-specific coupling.
 
+## Install & operate
+
+`dom` is one binary. Put it somewhere stable (the path is recorded in the harness configs), then:
+
+```text
+dom install   [--claude] [--agy] [--dry-run]
+dom uninstall [--claude] [--agy] [--dry-run] [--purge]
+dom doctor    [--json]
+dom sessions  [--cwd DIR] [--status S] [--provider P] [--json]
+dom logs      <session-id> [--turn N] [--offset B --max-bytes B] [--raw]
+dom cancel    <session-id|turn-id> [--no-cascade]
+dom prune     [--older-than D | --session ID] [--dry-run]
+dom version
+```
+
+- **install** registers `dom mcp` with Claude Code (`claude mcp add-json --scope user`) and Antigravity (`agy mcp add`) and installs one routing skill (`dom-routing`) for each. It writes the **absolute** path of the running `dom`, because Desktop and IDE apps start with a minimal `PATH`. Without `--claude` / `--agy` it acts on the harnesses it detects and reports the others as skipped. Re-running is safe: unchanged steps are reported as such. It also creates a fully commented `~/.config/dom/config.toml` if none exists and never overwrites an existing one. `--dry-run` shows the exact commands and paths and changes nothing.
+- **Requirements:** install needs the `claude` / `agy` CLI on the machine, because dom registers itself through those CLIs and never edits their config files. `[providers.<name>] binary` in `config.toml` also selects which `claude` / `agy` install runs.
+- **Where things go:** Claude Code skills in `~/.claude/skills/dom-routing` (`$CLAUDE_CONFIG_DIR` is honoured when set); Antigravity skills in `~/.gemini/config/skills/dom-routing`; Antigravity MCP in `~/.gemini/config/mcp_config.json`.
+- **uninstall** removes only the `dom` MCP entries and the `dom-routing` skill directories. `--purge` also removes the data directory; it refuses while any turn is running (run `dom cancel` first, and stop running turns before purging) and never removes `config.toml`.
+- **doctor** checks the binary, config, directories, each detected harness (registration and skill) and each provider CLI (installed, signed in). A missing or signed-out provider is a warning; a broken config, an unusable directory or a missing or broken registration for a detected harness is a failure (exit 1).
+- **sessions / logs / cancel / prune** work on the same store the MCP server uses. `logs` prints every turn's full clean output (or `--raw` for the CLI's raw log); `--offset` / `--max-bytes` read one slice of one turn. `prune` never removes a session with a running turn.
+
+## Using dom from Codex (post-v1, manual)
+
+Codex is a target in v1, not an installed caller. To call dom from Codex, add to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.dom]
+command = "/absolute/path/to/dom"
+args = ["mcp"]
+env_vars = ["DOM_DEPTH", "DOM_PARENT_SESSION_ID", "DOM_MAX_CHILD_PERMISSION"]
+```
+
+`env_vars` forwards dom's nesting variables so depth and permission ceilings survive a Codex hop. Then point Codex's global instructions at the routing rules in `internal/cli/assets/claude/SKILL.md`.
+
+## v1 acceptance checklist (manual)
+
+Automated tests cover the CLI surfaces with mock CLIs, and `go test -tags live ./internal/cli -run Live` smoke-tests install, doctor and uninstall against the real `claude` and `agy` in an isolated `HOME`. The surfaces below need a signed-in session and a person. For each row, run `dom install`, start the surface, send the prompt, and verify the result and that the routing skill is offered.
+
+| Surface | Prompt | Verify |
+|---|---|---|
+| Claude Code CLI | "Launch a Neon on medium to review README.md" | `dom` tool is called with the agy alias at medium, read-only; result returned; `dom sessions` lists it |
+| Claude Code CLI | "Ask Codex to review README.md" | the turn runs on Codex |
+| Claude Code, `CLAUDE_CONFIG_DIR` set | same as above | skill and MCP entry come from `$CLAUDE_CONFIG_DIR` and are loaded |
+| Claude Code Desktop, Code tab | same as the first row | dom tools are available and the skill is offered |
+| Claude Code Remote Control | same as the first row | same result from a phone or browser |
+| Antigravity CLI | "Use a different Gemini model on high to review README.md" | routed through `dom`, not a native subagent |
+| Antigravity CLI | "Ask Claude Sonnet to review README.md" | the turn runs on Claude |
+| Antigravity Desktop / IDE | same as the previous rows | dom tools are available and the skill is offered |
+| Antigravity Remote Control | same as the previous rows | same result remotely |
+| Any harness | a prompt that delegates to a child that delegates again (3 layers) | depth is enforced at `max_depth` and ceilings hold |
+| Any harness | two `workspace-write` turns in one folder | the second is rejected as write-locked; a worktree works |
+| Any harness | start a long turn, disconnect and reconnect | the turn survives; `dom logs <session-id>` and `wait_turn` show it |
+
 ## Roadmap
 
 1. [#1 — Core engine, configuration, persistent session store, locks, and detached turn runner](https://github.com/kshitijskumar/Dom/issues/1)
