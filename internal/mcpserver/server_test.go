@@ -181,10 +181,7 @@ func TestInitAndToolSchemas(t *testing.T) {
 			t.Fatalf("server Instructions lack %q: %q", phrase, initRes.Instructions)
 		}
 	}
-	domPath, err := filepath.EvalSymlinks(env.bin)
-	if err != nil {
-		domPath = env.bin
-	}
+	domPath := expectedDomPath(t, env)
 	if !filepath.IsAbs(domPath) || !strings.Contains(initRes.Instructions, domPath+" wait ") {
 		t.Fatalf("server Instructions lack absolute dom wait command (%q): %q", domPath, initRes.Instructions)
 	}
@@ -354,10 +351,7 @@ func TestSlowTurnAndAsyncFanOut(t *testing.T) {
 	if tr.DurationMs <= 0 {
 		t.Fatalf("duration_ms = %d, want > 0", tr.DurationMs)
 	}
-	domPath, err := filepath.EvalSymlinks(env.bin)
-	if err != nil {
-		domPath = env.bin
-	}
+	domPath := expectedDomPath(t, env)
 	checkRunningHint := func(where string, hint string) {
 		t.Helper()
 		if !filepath.IsAbs(domPath) || !strings.Contains(hint, domPath+" wait "+tr.TurnID) ||
@@ -1201,6 +1195,15 @@ func TestAllowDelegationAndInputBounds(t *testing.T) {
 	}
 }
 
+func expectedDomPath(t *testing.T, env *mcpEnv) string {
+	t.Helper()
+	p, err := filepath.EvalSymlinks(env.bin)
+	if err != nil {
+		return env.bin
+	}
+	return p
+}
+
 func TestNestedMCPServerOmitsDomWait(t *testing.T) {
 	env := newFakeMCPEnv(t, "", "DOM_DEPTH=1")
 
@@ -1208,10 +1211,7 @@ func TestNestedMCPServerOmitsDomWait(t *testing.T) {
 	if initRes == nil {
 		t.Fatal("InitializeResult is nil")
 	}
-	domPath, err := filepath.EvalSymlinks(env.bin)
-	if err != nil {
-		domPath = env.bin
-	}
+	domPath := expectedDomPath(t, env)
 	if strings.Contains(initRes.Instructions, domPath+" wait ") || strings.Contains(initRes.Instructions, "dom wait") {
 		t.Fatalf("nested server Instructions must not recommend `dom wait`: %q", initRes.Instructions)
 	}
