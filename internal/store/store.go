@@ -127,6 +127,10 @@ func Open(root string) (*Store, error) {
 	return s, nil
 }
 
+// OpenReadOnly returns a handle on an existing data directory without creating
+// anything; it is for read-only inspection.
+func OpenReadOnly(root string) *Store { return &Store{root: root} }
+
 // Root returns the data directory.
 func (s *Store) Root() string { return s.root }
 

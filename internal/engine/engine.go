@@ -98,5 +98,5 @@ func (e *Engine) lazyPrune() {
 		return
 	}
 	e.lastPrune = now
-	_, _ = e.Prune(context.Background())
+	_, _ = e.Prune(context.Background(), PruneRequest{})
 }

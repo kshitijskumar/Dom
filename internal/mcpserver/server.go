@@ -17,6 +17,7 @@ import (
 
 	"github.com/kshitijskumar/dom/internal/engine"
 	"github.com/kshitijskumar/dom/internal/provider"
+	"github.com/kshitijskumar/dom/internal/version"
 )
 
 const serverInstructions = `dom delegates tasks to configured provider CLIs (claude, agy, codex) in detached background turns.
@@ -76,7 +77,7 @@ func NewServer(eng *engine.Engine, opts Options) *mcp.Server {
 		opts.Logger = defaultLogger()
 	}
 	s := mcp.NewServer(
-		&mcp.Implementation{Name: "dom", Version: "0.1.0"},
+		&mcp.Implementation{Name: "dom", Version: version.Version},
 		&mcp.ServerOptions{
 			Instructions: serverInstructions,
 			Logger:       opts.Logger,
