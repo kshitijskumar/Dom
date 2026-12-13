@@ -106,8 +106,9 @@ func runWait(args []string, reg provider.Registry) int {
 			}
 		}
 		if res.Output.Truncated {
-			fmt.Printf("[output truncated: showing %d/%d bytes; read the rest with: dom logs %s --turn %d --offset %d or MCP get_session]\n",
-				len(res.Output.Content), res.Output.TotalBytes, turnCopy.SessionID, turnCopy.TurnNumber, res.Output.NextOffset)
+			fmt.Printf("[output truncated: showing %d/%d bytes; read the rest with: %s]\n",
+				len(res.Output.Content), res.Output.TotalBytes,
+				logsPointer(turnCopy.SessionID, turnCopy.TurnNumber, res.Output.NextOffset))
 		}
 	}
 	return exitOK
@@ -157,10 +158,13 @@ func toWaitRow(res engine.WaitResult) waitRow {
 	row.TotalBytes = res.Output.TotalBytes
 	row.Truncated = res.Output.Truncated
 	if res.Output.Truncated {
-		row.TruncationHint = fmt.Sprintf("dom logs %s --turn %d --offset %d or MCP get_session",
-			t.SessionID, t.TurnNumber, res.Output.NextOffset)
+		row.TruncationHint = logsPointer(t.SessionID, t.TurnNumber, res.Output.NextOffset)
 	}
 	return row
+}
+
+func logsPointer(sid string, turn int, offset int64) string {
+	return fmt.Sprintf("dom logs %s --turn %d --offset %d or MCP get_session", sid, turn, offset)
 }
 
 func waitDurationMs(t store.Turn) int64 {
