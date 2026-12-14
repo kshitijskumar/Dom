@@ -149,22 +149,6 @@ func currentHome() (string, error) {
 	return home, nil
 }
 
-// domExecutable is the absolute path of the running dom with symlinks resolved.
-func domExecutable() (string, error) {
-	p, err := os.Executable()
-	if err != nil {
-		return "", err
-	}
-	p, err = filepath.EvalSymlinks(p)
-	if err != nil {
-		return "", err
-	}
-	if !filepath.IsAbs(p) {
-		return "", fmt.Errorf("dom path %q is not absolute", p)
-	}
-	return p, nil
-}
-
 // runHarness runs a harness CLI with an argv array and returns its combined output.
 func runHarness(bin string, args []string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)

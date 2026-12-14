@@ -181,6 +181,10 @@ func TestInitAndToolSchemas(t *testing.T) {
 			t.Fatalf("server Instructions lack %q: %q", phrase, initRes.Instructions)
 		}
 	}
+	domPath := expectedDomPath(t, env)
+	if !filepath.IsAbs(domPath) || !strings.Contains(initRes.Instructions, domPath+" wait ") {
+		t.Fatalf("server Instructions lack absolute dom wait command (%q): %q", domPath, initRes.Instructions)
+	}
 
 	listed, err := env.session.ListTools(ctx, &mcp.ListToolsParams{})
 	if err != nil {
@@ -347,9 +351,12 @@ func TestSlowTurnAndAsyncFanOut(t *testing.T) {
 	if tr.DurationMs <= 0 {
 		t.Fatalf("duration_ms = %d, want > 0", tr.DurationMs)
 	}
+	domPath := expectedDomPath(t, env)
 	checkRunningHint := func(where string, hint string) {
 		t.Helper()
-		if !strings.Contains(hint, tr.TurnID) || !strings.Contains(hint, "wait_turn") || !strings.Contains(hint, "will not notify") {
+		if !filepath.IsAbs(domPath) || !strings.Contains(hint, domPath+" wait "+tr.TurnID) ||
+			!strings.Contains(hint, "interactive session") || !strings.Contains(hint, "print/non-interactive mode") ||
+			!strings.Contains(hint, tr.TurnID) || !strings.Contains(hint, "wait_turn") || !strings.Contains(hint, "will not notify") {
 			t.Fatalf("%s running_hint = %q", where, hint)
 		}
 	}
@@ -1185,5 +1192,64 @@ func TestAllowDelegationAndInputBounds(t *testing.T) {
 	ls := decodeText[mcpserver.ListSessionsResponse](t, rClamped)
 	if len(ls.Sessions) != 2 {
 		t.Fatalf("expected 2 sessions with limit=500, got %d", len(ls.Sessions))
+	}
+}
+
+func expectedDomPath(t *testing.T, env *mcpEnv) string {
+	t.Helper()
+	p, err := filepath.EvalSymlinks(env.bin)
+	if err != nil {
+		return env.bin
+	}
+	return p
+}
+
+func TestNestedMCPServerOmitsDomWait(t *testing.T) {
+	env := newFakeMCPEnv(t, "", "DOM_DEPTH=1")
+
+	initRes := env.session.InitializeResult()
+	if initRes == nil {
+		t.Fatal("InitializeResult is nil")
+	}
+	domPath := expectedDomPath(t, env)
+	if strings.Contains(initRes.Instructions, domPath+" wait ") || strings.Contains(initRes.Instructions, "dom wait") {
+		t.Fatalf("nested server Instructions must not recommend `dom wait`: %q", initRes.Instructions)
+	}
+	for _, phrase := range []string{"never notifies", "keep calling wait_turn", "before you end your turn"} {
+		if !strings.Contains(initRes.Instructions, phrase) {
+			t.Fatalf("nested server Instructions lack %q: %q", phrase, initRes.Instructions)
+		}
+	}
+
+	ready := filepath.Join(env.root, "nested-ready")
+	res := callTool(t, env.session, "start_session", map[string]any{
+		"prompt":       sc{Ready: ready, SleepMs: 3000, Final: "done"}.JSON(),
+		"model":        "fake-fast",
+		"wait_seconds": 0,
+	})
+	if res.IsError {
+		t.Fatalf("start_session failed: %+v", res.Content)
+	}
+	tr := decodeText[mcpserver.TurnResponse](t, res)
+	defer callTool(t, env.session, "cancel_turn", map[string]any{"session_id": tr.SessionID})
+
+	if tr.Status != store.StatusRunning {
+		t.Fatalf("status = %s, want running", tr.Status)
+	}
+	if strings.Contains(tr.RunningHint, " wait ") {
+		t.Fatalf("nested running_hint must not recommend `dom wait`: %q", tr.RunningHint)
+	}
+	if !strings.Contains(tr.RunningHint, tr.TurnID) || !strings.Contains(tr.RunningHint, "wait_turn") || !strings.Contains(tr.RunningHint, "will not notify") {
+		t.Fatalf("nested running_hint missing wait_turn fallback: %q", tr.RunningHint)
+	}
+
+	// Malformed caller env fails closed into wait_turn-only guidance.
+	badEnv := newFakeMCPEnv(t, "", "DOM_MAX_CHILD_PERMISSION=bogus")
+	badInit := badEnv.session.InitializeResult()
+	if strings.Contains(badInit.Instructions, domPath+" wait ") || strings.Contains(badInit.Instructions, "dom wait") {
+		t.Fatalf("malformed caller env must fail closed and omit `dom wait`: %q", badInit.Instructions)
+	}
+	if !strings.Contains(badInit.Instructions, "keep calling wait_turn") {
+		t.Fatalf("malformed caller env missing wait_turn fallback: %q", badInit.Instructions)
 	}
 }

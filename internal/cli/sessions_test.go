@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -328,4 +330,194 @@ func TestUninstallPurgeRefusesWhileTurnRuns(t *testing.T) {
 	if _, err := os.Stat(s.e.Data); !os.IsNotExist(err) {
 		t.Fatalf("data dir remains: %v", err)
 	}
+}
+
+func TestWaitSingleAllAnyAndDedupe(t *testing.T) {
+	s := newSess(t)
+	a := s.start("", script{SleepMs: 120, Final: "alpha"})
+	r1 := s.domtest("wait", a.Turn.TurnID).expect(t, 0)
+	r1.contains(t, "completed")
+	r1.contains(t, "alpha")
+	r2 := s.domtest("wait", a.Session.ID).expect(t, 0)
+	r2.contains(t, "completed")
+	r2.contains(t, "alpha")
+
+	// Duplicate IDs are deduplicated and printed once.
+	dup := s.domtest("wait", a.Turn.TurnID, a.Turn.TurnID).expect(t, 0)
+	if strings.Count(dup.out, "== turn "+a.Turn.TurnID) != 1 {
+		t.Fatalf("duplicate turn printed more than once:\n%s", dup.out)
+	}
+
+	// Fan-out --any returns as soon as fast finishes while slow is still running.
+	slow := s.start("", script{SleepMs: 2500, Progress: "still-busy", Final: "slow-out"})
+	fast := s.start("", script{SleepMs: 100, Final: "fast-out"})
+	defer s.domtest("cancel", slow.Session.ID)
+
+	anyRes := s.domtest("wait", "--any", slow.Turn.TurnID, fast.Turn.TurnID).expect(t, 0)
+	if strings.Index(anyRes.out, slow.Turn.TurnID) > strings.Index(anyRes.out, fast.Turn.TurnID) {
+		t.Fatalf("input order not preserved:\n%s", anyRes.out)
+	}
+	anyRes.contains(t, "[running]")
+	anyRes.contains(t, "[completed]")
+	anyRes.contains(t, "fast-out")
+
+	// Default (all) and explicit --all wait for both in input order.
+	allRes := s.domtest("wait", "--all", slow.Turn.TurnID, fast.Turn.TurnID).expect(t, 0)
+	if strings.Index(allRes.out, slow.Turn.TurnID) > strings.Index(allRes.out, fast.Turn.TurnID) {
+		t.Fatalf("input order not preserved:\n%s", allRes.out)
+	}
+	allRes.contains(t, "slow-out")
+	allRes.contains(t, "fast-out")
+}
+
+func TestWaitJSONAndTruncation(t *testing.T) {
+	s := newSess(t)
+	small := s.done("", script{Final: "short"})
+	bigText := strings.Repeat("A", 40*1024) // exceeds default 32 KB MaxInlineOutputBytes
+	large := s.done("", script{Final: bigText})
+
+	// Text mode prints truncated output plus pointer.
+	txt := s.domtest("wait", large.Turn.TurnID).expect(t, 0)
+	txt.contains(t, "[output truncated:")
+	txt.contains(t, fmt.Sprintf("dom logs %s --turn 1 --offset ", large.Session.ID))
+
+	// JSON mode prints valid JSON array with truncation fields.
+	js := s.domtest("wait", "--json", small.Turn.TurnID, large.Turn.TurnID).expect(t, 0)
+	var rows []struct {
+		SessionID      string `json:"session_id"`
+		TurnID         string `json:"turn_id"`
+		Status         string `json:"status"`
+		Content        string `json:"content"`
+		NextOffset     int64  `json:"next_offset"`
+		TotalBytes     int64  `json:"total_bytes"`
+		Truncated      bool   `json:"truncated"`
+		TruncationHint string `json:"truncation_hint"`
+	}
+	if err := json.Unmarshal([]byte(js.out), &rows); err != nil {
+		t.Fatalf("json: %v\n%s", err, js.out)
+	}
+	if len(rows) != 2 || rows[0].TurnID != small.Turn.TurnID || rows[1].TurnID != large.Turn.TurnID {
+		t.Fatalf("unexpected rows: %+v", rows)
+	}
+	if rows[0].Truncated || rows[0].Content != "short" {
+		t.Fatalf("rows[0] = %+v", rows[0])
+	}
+	if !rows[1].Truncated || rows[1].TotalBytes != int64(len(bigText)) || rows[1].NextOffset <= 0 ||
+		!strings.Contains(rows[1].TruncationHint, "dom logs "+large.Session.ID+" --turn 1 --offset") {
+		t.Fatalf("rows[1] = %+v", rows[1])
+	}
+}
+
+func TestWaitTerminalFailureTimeoutAndCancelled(t *testing.T) {
+	s := newSess(t)
+	failed := s.done("", script{Exit: 1, Stderr: "boom"})
+	failRes := s.domtest("wait", failed.Turn.TurnID).expect(t, 0)
+	failRes.contains(t, "failed")
+	failRes.contains(t, "failure:")
+
+	// Timed out turn (engine timeout_seconds=1).
+	toRes, err := s.e.Engine.StartSession(context.Background(), engine.StartRequest{
+		Prompt:         script{SleepMs: 5000}.JSON(),
+		Cwd:            s.e.Cwd,
+		Model:          "fake-fast",
+		TimeoutSeconds: 1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.domtest("wait", toRes.Turn.TurnID).expect(t, 0).contains(t, "timed_out")
+
+	// Cancelled mid-wait.
+	ready := tmpFile(t)
+	canc := s.start("", script{Ready: ready, SleepMs: 30000})
+	waitForFile(t, ready)
+	go func() {
+		time.Sleep(120 * time.Millisecond)
+		s.domtest("cancel", canc.Turn.TurnID)
+	}()
+	s.domtest("wait", canc.Turn.TurnID).expect(t, 0).contains(t, "cancelled")
+}
+
+func TestWaitTimeoutSIGINTAndErrors(t *testing.T) {
+	s := newSess(t)
+	ready := tmpFile(t)
+	slow := s.start("", script{Ready: ready, SleepMs: 30000, Final: "still-running"})
+	waitForFile(t, ready)
+	defer s.domtest("cancel", slow.Session.ID)
+
+	// --timeout exits 1, stderr has message, stdout empty, turn still running.
+	to := s.domtest("wait", "--timeout", "100ms", slow.Turn.TurnID).expect(t, 1)
+	if to.out != "" {
+		t.Fatalf("expected empty stdout on timeout, got %q", to.out)
+	}
+	if !strings.Contains(to.err, "timed out") {
+		t.Fatalf("expected timeout message on stderr, got %q", to.err)
+	}
+	sd, err := s.e.Engine.GetSession(context.Background(), slow.Session.ID)
+	if err != nil || sd.Turns[0].Status != store.StatusRunning {
+		t.Fatalf("turn did not stay running after --timeout: %+v %v", sd, err)
+	}
+
+	// SIGINT exits 1 and leaves turn running.
+	cmd := exec.Command(s.e.Domtest, "wait", slow.Turn.TurnID)
+	cmd.Dir = s.e.Cwd
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(250 * time.Millisecond)
+	if err := syscall.Kill(cmd.Process.Pid, 0); err != nil {
+		t.Fatalf("dom wait exited before SIGINT: %v", err)
+	}
+	if err := cmd.Process.Signal(syscall.SIGINT); err != nil {
+		t.Fatal(err)
+	}
+	err = cmd.Wait()
+	if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 1 {
+		t.Fatalf("expected exit 1 on SIGINT, got %v", err)
+	}
+	sd2, err := s.e.Engine.GetSession(context.Background(), slow.Session.ID)
+	if err != nil || sd2.Turns[0].Status != store.StatusRunning {
+		t.Fatalf("turn did not stay running after SIGINT: %+v %v", sd2, err)
+	}
+
+	// Usage errors -> exit 2.
+	for _, bad := range [][]string{
+		{},
+		{"not-an-id"},
+		{"--all", "--any", slow.Turn.TurnID},
+		{"--timeout", "-1s", slow.Turn.TurnID},
+	} {
+		s.domtest(append([]string{"wait"}, bad...)...).expect(t, 2)
+	}
+
+	// Unknown valid-format session/turn ID -> exit 1.
+	s.domtest("wait", strings.Repeat("0", 24)).expect(t, 1)
+	s.domtest("wait", strings.Repeat("0", 24)+"-1").expect(t, 1)
+}
+
+func TestWaitTargetRemovedMidWaitFailsFast(t *testing.T) {
+	s := newSess(t)
+	ready := tmpFile(t)
+	slow := s.start("", script{Ready: ready, SleepMs: 30000, Final: "slow-done"})
+	fast := s.done("", script{Final: "fast-readable"})
+	waitForFile(t, ready)
+	defer s.domtest("cancel", slow.Session.ID)
+
+	cmd := exec.Command(s.e.Domtest, "wait", slow.Turn.TurnID, fast.Turn.TurnID)
+	cmd.Dir = s.e.Cwd
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(250 * time.Millisecond)
+	if err := syscall.Kill(cmd.Process.Pid, 0); err != nil {
+		t.Fatalf("dom wait exited before mid-wait removal: %v", err)
+	}
+	if err := os.RemoveAll(filepath.Join(s.e.Data, "sessions", slow.Session.ID)); err != nil {
+		t.Fatal(err)
+	}
+	err := cmd.Wait()
+	if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 1 {
+		t.Fatalf("expected exit 1 after mid-wait removal, got %v", err)
+	}
+	s.domtest("logs", fast.Session.ID).expect(t, 0).contains(t, "fast-readable")
 }

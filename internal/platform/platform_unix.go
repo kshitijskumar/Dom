@@ -3,13 +3,14 @@
 // Package platform isolates the operating-system specific mechanisms the
 // engine and adapters rely on: user directories, detached process creation,
 // process group signalling, advisory file locks, binary discovery
-// (BinarySearchDirs, ExecutableCandidates, IsExecutable), and single-argument
-// size limits (MaxArgBytes). A future platform_windows.go supplies the same
-// set of functions.
+// (BinarySearchDirs, ExecutableCandidates, IsExecutable, SelfExecutable), and
+// single-argument size limits (MaxArgBytes). A future platform_windows.go
+// supplies the same set of functions.
 package platform
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -182,3 +183,19 @@ func BinarySearchDirs() []string {
 // MaxArgBytes returns the maximum safe byte length of a single CLI argument on
 // Unix platforms (below Linux's 128 KiB MAX_ARG_STRLEN).
 func MaxArgBytes() int { return 120 << 10 }
+
+// SelfExecutable returns the absolute path of the running binary with symlinks resolved.
+func SelfExecutable() (string, error) {
+	p, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	p, err = filepath.EvalSymlinks(p)
+	if err != nil {
+		return "", err
+	}
+	if !filepath.IsAbs(p) {
+		return "", fmt.Errorf("executable path %q is not absolute", p)
+	}
+	return p, nil
+}

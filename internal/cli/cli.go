@@ -1,5 +1,5 @@
 // Package cli implements the human-facing dom subcommands: install,
-// uninstall, doctor, sessions, logs, cancel, prune and version.
+// uninstall, doctor, sessions, logs, wait, cancel, prune and version.
 package cli
 
 import (
@@ -13,6 +13,7 @@ import (
 
 	"github.com/kshitijskumar/dom/internal/engine"
 	"github.com/kshitijskumar/dom/internal/provider"
+	"github.com/kshitijskumar/dom/internal/store"
 	"github.com/kshitijskumar/dom/internal/version"
 )
 
@@ -32,6 +33,7 @@ Commands:
   doctor [--json]                            check the install and the provider CLIs
   sessions [--cwd DIR] [--status S] [--provider P] [--json]
   logs <session-id> [--turn N] [--offset B --max-bytes B] [--raw]
+  wait [--all | --any] [--timeout D] [--json] <session-id|turn-id>...
   cancel <session-id|turn-id> [--no-cascade]
   prune [--older-than D | --session ID] [--dry-run]
   version
@@ -57,6 +59,8 @@ func Main(args []string, reg provider.Registry) int {
 		return runSessions(rest, reg)
 	case "logs":
 		return runLogs(rest, reg)
+	case "wait":
+		return runWait(rest, reg)
 	case "cancel":
 		return runCancel(rest, reg)
 	case "prune":
@@ -91,6 +95,12 @@ func newFlagSet(name string) *flag.FlagSet {
 // parseArgs parses args allowing flags before and after the nPos leading
 // positional arguments. It returns the positionals.
 func parseArgs(fs *flag.FlagSet, args []string, nPos int) ([]string, error) {
+	return parseArgsRange(fs, args, nPos, nPos)
+}
+
+// parseArgsRange parses flags before, between, and after positional arguments.
+// maxPos < 0 means unbounded.
+func parseArgsRange(fs *flag.FlagSet, args []string, minPos, maxPos int) ([]string, error) {
 	var pos []string
 	for {
 		if err := fs.Parse(args); err != nil {
@@ -100,13 +110,13 @@ func parseArgs(fs *flag.FlagSet, args []string, nPos int) ([]string, error) {
 		if len(rest) == 0 {
 			break
 		}
-		if len(pos) >= nPos {
+		if maxPos >= 0 && len(pos) >= maxPos {
 			return nil, usageError(fmt.Sprintf("unexpected argument %q", rest[0]))
 		}
 		pos = append(pos, rest[0])
 		args = rest[1:]
 	}
-	if len(pos) < nPos {
+	if len(pos) < minPos {
 		return nil, usageError("missing argument")
 	}
 	return pos, nil
@@ -139,4 +149,15 @@ func openEngine(reg provider.Registry) (*engine.Engine, error) {
 		return nil, fmt.Errorf("%w (run dom doctor)", err)
 	}
 	return eng, nil
+}
+
+// parseTarget parses a positional argument as a turn ID or session ID.
+func parseTarget(arg string) (sessionID, turnID string, err error) {
+	if sid, _, perr := store.ParseTurnID(arg); perr == nil {
+		return sid, arg, nil
+	}
+	if store.ValidSessionID(arg) {
+		return arg, "", nil
+	}
+	return "", "", fmt.Errorf("%q is neither a session id nor a turn id", arg)
 }
