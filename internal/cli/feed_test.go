@@ -311,3 +311,11 @@ func TestFormats(t *testing.T) {
 		}
 	}
 }
+
+func TestFeedTerminalDrainFlushesPendingFold(t *testing.T) {
+	f := newFeed()
+	eq(t, f.step(at(1), []provider.Activity{act(provider.ActivityRead, "Read", "a/x.go", 1)}, nil, false), "00:01 explored 1 file (a)")
+	// Buffered inside the 15s cap, then the turn ends.
+	eq(t, f.step(at(5), []provider.Activity{act(provider.ActivityRead, "Read", "b/y.go", 5), act(provider.ActivitySearch, "Grep", "", 5)}, nil, false))
+	eq(t, f.step(at(10), nil, nil, true), "00:05 explored 1 file (b) · 1 search")
+}

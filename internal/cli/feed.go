@@ -244,7 +244,7 @@ func (f *activityFeed) step(now time.Time, acts []provider.Activity, kids []engi
 		f.children[id] = cur
 	}
 
-	if f.fold.hasContent && (f.lastFold.IsZero() || now.Sub(f.lastFold) >= foldEvery) {
+	if f.fold.hasContent && (terminal || f.lastFold.IsZero() || now.Sub(f.lastFold) >= foldEvery) {
 		flush()
 	}
 	if !terminal && now.Sub(f.lastPrinted) >= heartbeatEvery {
