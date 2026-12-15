@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/kshitijskumar/dom/internal/errs"
@@ -310,21 +311,28 @@ func (p *codexParser) feedItem(typ, command, status string, exitCode json.RawMes
 	}
 }
 
-var codexShellWrappers = []string{"bash -lc ", "bash -c ", "sh -lc ", "sh -c ", "zsh -lc ", "zsh -c "}
-
-// unwrapShell strips a leading shell wrapper and the quotes around its script.
+// unwrapShell strips a leading shell wrapper (bash, sh or zsh, bare or by
+// path, with -c or -lc) and the quotes around its script.
 func unwrapShell(cmd string) string {
 	cmd = strings.TrimSpace(cmd)
-	for _, w := range codexShellWrappers {
-		if rest, ok := strings.CutPrefix(cmd, w); ok {
-			rest = strings.TrimSpace(rest)
-			if n := len(rest); n >= 2 && (rest[0] == '\'' || rest[0] == '"') && rest[n-1] == rest[0] {
-				rest = rest[1 : n-1]
-			}
-			return rest
-		}
+	exe, rest, ok := strings.Cut(cmd, " ")
+	if !ok {
+		return cmd
 	}
-	return cmd
+	switch filepath.Base(exe) {
+	case "bash", "sh", "zsh":
+	default:
+		return cmd
+	}
+	flag, script, ok := strings.Cut(strings.TrimSpace(rest), " ")
+	if !ok || (flag != "-c" && flag != "-lc") {
+		return cmd
+	}
+	script = strings.TrimSpace(script)
+	if n := len(script); n >= 2 && (script[0] == '\'' || script[0] == '"') && script[n-1] == script[0] {
+		script = script[1 : n-1]
+	}
+	return script
 }
 
 // DrainActivity implements provider.ActivitySource.
