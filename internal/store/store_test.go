@@ -256,3 +256,81 @@ func TestReadOutputUTF8Boundaries(t *testing.T) {
 		t.Fatalf("invalid UTF-8 reassembly got %x, want %x", reassembled, raw)
 	}
 }
+
+func newTurnDir(t *testing.T, s *store.Store) string {
+	t.Helper()
+	sid, err := store.NewSessionID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateSession(sid); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PrepareTurn(sid, 1); err != nil {
+		t.Fatal(err)
+	}
+	return sid
+}
+
+func TestActivityRoundTripOffsetsAndPartialLines(t *testing.T) {
+	s := open(t)
+	sid := newTurnDir(t, s)
+
+	acts, off, err := s.ReadActivity(sid, 1, 0)
+	if err != nil || len(acts) != 0 || off != 0 {
+		t.Fatalf("missing file: %v %d %v", acts, off, err)
+	}
+
+	f, err := s.OpenActivityLog(sid, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	write := func(line string) {
+		t.Helper()
+		if _, err := f.WriteString(line); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`{"kind":"read","tool":"Read","target":"a.go","at":"2026-01-01T00:00:00Z"}` + "\n")
+	write("not json\n")
+	write(`{"kind":"edit","tool":"Edit","target":"b.go","failed":true,"at":"2026-01-01T00:00:01Z"}` + "\n")
+	write(`{"kind":"command","tool":"Bash"`) // partial
+
+	acts, off1, err := s.ReadActivity(sid, 1, 0)
+	if err != nil || len(acts) != 2 || acts[0].Target != "a.go" || !acts[1].Failed {
+		t.Fatalf("first read: %+v %v", acts, err)
+	}
+	// The partial line is not consumed.
+	acts, off2, _ := s.ReadActivity(sid, 1, off1)
+	if len(acts) != 0 || off2 != off1 {
+		t.Fatalf("partial line returned: %+v %d %d", acts, off2, off1)
+	}
+	write(`,"target":"go test","at":"2026-01-01T00:00:02Z"}` + "\n")
+	acts, off3, _ := s.ReadActivity(sid, 1, off2)
+	if len(acts) != 1 || acts[0].Target != "go test" || off3 <= off2 {
+		t.Fatalf("completed line: %+v %d", acts, off3)
+	}
+	info, _ := os.Stat(filepath.Join(s.TurnDir(sid, 1), "activity.jsonl"))
+	if info.Mode().Perm() != 0o600 || info.Size() != off3 {
+		t.Fatalf("mode %v size %d offset %d", info.Mode().Perm(), info.Size(), off3)
+	}
+}
+
+func TestReadPromptHead(t *testing.T) {
+	s := open(t)
+	sid := newTurnDir(t, s)
+	if got := s.ReadPromptHead(sid, 1, 10); got != "" {
+		t.Fatalf("missing prompt = %q", got)
+	}
+	if err := s.WritePrompt(sid, 1, "héllo world"); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.ReadPromptHead(sid, 1, 100); got != "héllo world" {
+		t.Fatalf("full = %q", got)
+	}
+	// Cutting inside the two-byte rune drops the partial rune.
+	if got := s.ReadPromptHead(sid, 1, 2); got != "h" {
+		t.Fatalf("capped = %q", got)
+	}
+}

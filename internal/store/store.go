@@ -3,6 +3,7 @@
 package store
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -11,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -196,6 +198,9 @@ func (s *Store) RawLogPath(sid string, n int) string {
 }
 func (s *Store) OutputPath(sid string, n int) string {
 	return filepath.Join(s.TurnDir(sid, n), "output.txt")
+}
+func (s *Store) activityPath(sid string, n int) string {
+	return filepath.Join(s.TurnDir(sid, n), "activity.jsonl")
 }
 func (s *Store) progressPath(sid string, n int) string {
 	return filepath.Join(s.TurnDir(sid, n), "progress.json")
@@ -411,6 +416,69 @@ func (s *Store) WritePrompt(sid string, n int, prompt string) error {
 // OpenRawLog opens the turn's raw.log for appending.
 func (s *Store) OpenRawLog(sid string, n int) (*os.File, error) {
 	return os.OpenFile(s.RawLogPath(sid, n), os.O_CREATE|os.O_WRONLY|os.O_APPEND, filePerm)
+}
+
+// OpenActivityLog opens the turn's activity.jsonl for appending.
+func (s *Store) OpenActivityLog(sid string, n int) (*os.File, error) {
+	return os.OpenFile(s.activityPath(sid, n), os.O_CREATE|os.O_WRONLY|os.O_APPEND, filePerm)
+}
+
+// ReadActivity returns the complete lines after offset and the offset after the last complete line.
+// A missing file returns (nil, offset, nil). A malformed line is skipped but consumed.
+func (s *Store) ReadActivity(sid string, n int, offset int64) ([]provider.Activity, int64, error) {
+	if !ValidSessionID(sid) || n < 1 {
+		return nil, offset, ErrNotFound
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	f, err := os.Open(s.activityPath(sid, n))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, offset, nil
+	}
+	if err != nil {
+		return nil, offset, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.NewSectionReader(f, offset, math.MaxInt64-offset))
+	if err != nil {
+		return nil, offset, err
+	}
+	var out []provider.Activity
+	next := offset
+	for {
+		i := bytes.IndexByte(data, '\n')
+		if i < 0 {
+			break
+		}
+		line := data[:i]
+		data = data[i+1:]
+		next += int64(i) + 1
+		var a provider.Activity
+		if json.Unmarshal(line, &a) == nil {
+			out = append(out, a)
+		}
+	}
+	return out, next, nil
+}
+
+// ReadPromptHead returns at most max bytes from the start of prompt.txt ("" if missing).
+func (s *Store) ReadPromptHead(sid string, n int, max int) string {
+	if !ValidSessionID(sid) || n < 1 || max <= 0 {
+		return ""
+	}
+	f, err := os.Open(s.PromptPath(sid, n))
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	buf := make([]byte, max)
+	k, _ := io.ReadFull(f, buf)
+	buf = buf[:k]
+	if k == max {
+		buf = trimIncompleteUTF8(buf)
+	}
+	return string(buf)
 }
 
 // WriteOutput atomically writes the turn's clean output.txt.

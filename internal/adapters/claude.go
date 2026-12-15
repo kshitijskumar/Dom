@@ -184,6 +184,15 @@ type claudeParser struct {
 	errorDetail  string
 	stats        *provider.Stats
 	sawResult    bool
+	pending      map[string]claudePending
+	activity     []provider.Activity
+}
+
+// claudePending is a top-level tool_use waiting for its tool_result.
+type claudePending struct {
+	kind   provider.ActivityKind
+	tool   string
+	target string
 }
 
 type claudeEvent struct {
@@ -200,12 +209,104 @@ type claudeEvent struct {
 		CacheReadInputTokens     int64 `json:"cache_read_input_tokens"`
 		OutputTokens             int64 `json:"output_tokens"`
 	} `json:"usage"`
-	Message struct {
-		Content []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
-		} `json:"content"`
+	ParentToolUseID *string `json:"parent_tool_use_id"`
+	Message         struct {
+		Content json.RawMessage `json:"content"`
 	} `json:"message"`
+}
+
+// claudeBlock is one content block of an assistant or user message.
+type claudeBlock struct {
+	Type      string                     `json:"type"`
+	Text      string                     `json:"text"`
+	ID        string                     `json:"id"`
+	Name      string                     `json:"name"`
+	ToolUseID string                     `json:"tool_use_id"`
+	IsError   bool                       `json:"is_error"`
+	Input     map[string]json.RawMessage `json:"input"`
+}
+
+// inStr returns a string input field, "" when absent or not a string.
+func (b claudeBlock) inStr(key string) string {
+	var v string
+	_ = json.Unmarshal(b.Input[key], &v)
+	return v
+}
+
+// inBool returns a boolean input field, false when absent or not a boolean.
+func (b claudeBlock) inBool(key string) bool {
+	var v bool
+	_ = json.Unmarshal(b.Input[key], &v)
+	return v
+}
+
+// blocks decodes message content; a plain string (or anything else) yields none.
+func (e *claudeEvent) blocks() []claudeBlock {
+	var bs []claudeBlock
+	if json.Unmarshal(e.Message.Content, &bs) != nil {
+		return nil
+	}
+	return bs
+}
+
+func (p *claudeParser) feedTools(ev *claudeEvent) {
+	if ev.ParentToolUseID != nil {
+		return
+	}
+	for _, b := range ev.blocks() {
+		switch {
+		case ev.Type == "assistant" && b.Type == "tool_use":
+			p.toolUse(b)
+		case ev.Type == "user" && b.Type == "tool_result":
+			if pe, ok := p.pending[b.ToolUseID]; ok {
+				delete(p.pending, b.ToolUseID)
+				p.activity = append(p.activity, provider.Activity{
+					Kind: pe.kind, Tool: pe.tool, Target: pe.target,
+					Failed: b.IsError, End: pe.kind == provider.ActivitySubagent,
+				})
+			}
+		}
+	}
+}
+
+func (p *claudeParser) toolUse(b claudeBlock) {
+	pe := claudePending{kind: provider.ActivityTool, tool: b.Name}
+	switch b.Name {
+	case "Read":
+		pe.kind, pe.target = provider.ActivityRead, b.inStr("file_path")
+	case "Grep", "Glob":
+		pe.kind, pe.target = provider.ActivitySearch, b.inStr("path")
+	case "Edit", "Write", "MultiEdit":
+		pe.kind, pe.target = provider.ActivityEdit, b.inStr("file_path")
+	case "NotebookEdit":
+		pe.kind, pe.target = provider.ActivityEdit, b.inStr("notebook_path")
+	case "Bash":
+		// A background command's result is the launch, not the exit.
+		if !b.inBool("run_in_background") {
+			pe.kind, pe.target = provider.ActivityCommand, b.inStr("command")
+		}
+	case "Agent", "Task":
+		pe.kind, pe.target = provider.ActivitySubagent, b.inStr("description")
+		p.activity = append(p.activity, provider.Activity{Kind: pe.kind, Tool: b.Name, Target: pe.target})
+		// A background subagent's result is the launch, so it has no end.
+		if b.inBool("run_in_background") {
+			return
+		}
+	}
+	if b.ID == "" {
+		return
+	}
+	if p.pending == nil {
+		p.pending = map[string]claudePending{}
+	}
+	p.pending[b.ID] = pe
+}
+
+// DrainActivity implements provider.ActivitySource.
+func (p *claudeParser) DrainActivity() []provider.Activity {
+	out := p.activity
+	p.activity = nil
+	return out
 }
 
 func (p *claudeParser) Feed(line []byte) {
@@ -225,8 +326,9 @@ func (p *claudeParser) Feed(line []byte) {
 		if ev.SessionID != "" {
 			p.sessionID = ev.SessionID
 		}
+		p.feedTools(&ev)
 		var parts []string
-		for _, block := range ev.Message.Content {
+		for _, block := range ev.blocks() {
 			if block.Type == "text" && block.Text != "" {
 				parts = append(parts, block.Text)
 			}
@@ -236,6 +338,8 @@ func (p *claudeParser) Feed(line []byte) {
 			p.progress = text
 			p.fallbackText = text
 		}
+	case "user":
+		p.feedTools(&ev)
 	case "result":
 		p.sawResult = true
 		if ev.SessionID != "" {

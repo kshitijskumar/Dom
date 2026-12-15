@@ -6,6 +6,7 @@ package runner
 import (
 	"bufio"
 	"bytes"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -135,6 +136,12 @@ func (r *run) execute() error {
 		return err
 	}
 	defer rawLog.Close()
+	// Activity is best effort: a failure to open the file only skips it.
+	actLog, _ := r.st.OpenActivityLog(t.SessionID, t.TurnNumber)
+	if actLog != nil {
+		defer actLog.Close()
+	}
+	src, _ := r.parser.(provider.ActivitySource)
 
 	if err := cli.Start(); err != nil {
 		outW.Close()
@@ -183,7 +190,20 @@ func (r *run) execute() error {
 			if !tooLong && len(line) > 0 {
 				r.mu.Lock()
 				r.parser.Feed(bytes.TrimRight(line, "\r\n"))
+				var acts []provider.Activity
+				if src != nil {
+					acts = src.DrainActivity()
+				}
 				r.mu.Unlock()
+				for _, a := range acts {
+					if actLog == nil {
+						break
+					}
+					a.At = time.Now()
+					if b, err := json.Marshal(sanitize(a, t.Cwd)); err == nil {
+						actLog.Write(append(b, '\n'))
+					}
+				}
 			}
 			line, tooLong = line[:0], false
 			if err != nil {

@@ -172,6 +172,7 @@ type codexParser struct {
 	turnFailedError string
 	fallbackError   string
 	stats           *provider.Stats
+	activity        []provider.Activity
 }
 
 type codexEvent struct {
@@ -182,8 +183,16 @@ type codexEvent struct {
 		Message string `json:"message"`
 	} `json:"error"`
 	Item *struct {
-		Type    string `json:"type"`
-		Text    string `json:"text"`
+		Type     string          `json:"type"`
+		Text     string          `json:"text"`
+		Command  string          `json:"command"`
+		Status   string          `json:"status"`
+		ExitCode json.RawMessage `json:"exit_code"`
+		Server   string          `json:"server"`
+		Tool     string          `json:"tool"`
+		Changes  []struct {
+			Path string `json:"path"`
+		} `json:"changes"`
 		Content []struct {
 			Type string `json:"type"`
 			Text string `json:"text"`
@@ -211,6 +220,9 @@ func (p *codexParser) Feed(line []byte) {
 	case "item.updated", "item.completed":
 		if ev.Item == nil {
 			return
+		}
+		if ev.Type == "item.completed" {
+			p.feedItem(ev.Item.Type, ev.Item.Command, ev.Item.Status, ev.Item.ExitCode, ev.Item.Server, ev.Item.Tool, ev.Item.Changes)
 		}
 		if ev.Item.Type != "agent_message" && ev.Item.Type != "message" {
 			return
@@ -268,4 +280,56 @@ func (p *codexParser) Result() provider.Result {
 
 func (p *codexParser) CheckResume(prevID string) error {
 	return checkSameID("codex thread", prevID, p.threadID)
+}
+
+func (p *codexParser) feedItem(typ, command, status string, exitCode json.RawMessage, server, tool string, changes []struct {
+	Path string `json:"path"`
+}) {
+	failed := status == "failed"
+	switch typ {
+	case "command_execution":
+		var code int
+		if json.Unmarshal(exitCode, &code) == nil && code != 0 {
+			failed = true
+		}
+		p.activity = append(p.activity, provider.Activity{
+			Kind: provider.ActivityCommand, Tool: typ, Target: unwrapShell(command), Failed: failed,
+		})
+	case "file_change":
+		for _, c := range changes {
+			p.activity = append(p.activity, provider.Activity{
+				Kind: provider.ActivityEdit, Tool: typ, Target: c.Path, Failed: failed,
+			})
+		}
+	case "web_search":
+		p.activity = append(p.activity, provider.Activity{Kind: provider.ActivityTool, Tool: "web_search"})
+	case "mcp_tool_call":
+		p.activity = append(p.activity, provider.Activity{
+			Kind: provider.ActivityTool, Tool: server + "/" + tool, Failed: failed,
+		})
+	}
+}
+
+var codexShellWrappers = []string{"bash -lc ", "bash -c ", "sh -lc ", "sh -c ", "zsh -lc ", "zsh -c "}
+
+// unwrapShell strips a leading shell wrapper and the quotes around its script.
+func unwrapShell(cmd string) string {
+	cmd = strings.TrimSpace(cmd)
+	for _, w := range codexShellWrappers {
+		if rest, ok := strings.CutPrefix(cmd, w); ok {
+			rest = strings.TrimSpace(rest)
+			if n := len(rest); n >= 2 && (rest[0] == '\'' || rest[0] == '"') && rest[n-1] == rest[0] {
+				rest = rest[1 : n-1]
+			}
+			return rest
+		}
+	}
+	return cmd
+}
+
+// DrainActivity implements provider.ActivitySource.
+func (p *codexParser) DrainActivity() []provider.Activity {
+	out := p.activity
+	p.activity = nil
+	return out
 }
