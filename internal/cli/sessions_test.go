@@ -336,15 +336,15 @@ func TestWaitSingleAllAnyAndDedupe(t *testing.T) {
 	s := newSess(t)
 	a := s.start("", script{SleepMs: 120, Final: "alpha"})
 	r1 := s.domtest("wait", a.Turn.TurnID).expect(t, 0)
-	r1.contains(t, "completed")
+	r1.contains(t, "✓ completed")
 	r1.contains(t, "alpha")
 	r2 := s.domtest("wait", a.Session.ID).expect(t, 0)
-	r2.contains(t, "completed")
+	r2.contains(t, "✓ completed")
 	r2.contains(t, "alpha")
 
 	// Duplicate IDs are deduplicated and printed once.
 	dup := s.domtest("wait", a.Turn.TurnID, a.Turn.TurnID).expect(t, 0)
-	if strings.Count(dup.out, "== turn "+a.Turn.TurnID) != 1 {
+	if strings.Count(dup.out, "· turn "+a.Turn.TurnID) != 1 {
 		t.Fatalf("duplicate turn printed more than once:\n%s", dup.out)
 	}
 
@@ -357,8 +357,8 @@ func TestWaitSingleAllAnyAndDedupe(t *testing.T) {
 	if strings.Index(anyRes.out, slow.Turn.TurnID) > strings.Index(anyRes.out, fast.Turn.TurnID) {
 		t.Fatalf("input order not preserved:\n%s", anyRes.out)
 	}
-	anyRes.contains(t, "[running]")
-	anyRes.contains(t, "[completed]")
+	anyRes.contains(t, "still running (")
+	anyRes.contains(t, "✓ completed")
 	anyRes.contains(t, "fast-out")
 
 	// Default (all) and explicit --all wait for both in input order.
@@ -412,8 +412,9 @@ func TestWaitTerminalFailureTimeoutAndCancelled(t *testing.T) {
 	s := newSess(t)
 	failed := s.done("", script{Exit: 1, Stderr: "boom"})
 	failRes := s.domtest("wait", failed.Turn.TurnID).expect(t, 0)
-	failRes.contains(t, "failed")
-	failRes.contains(t, "failure:")
+	failRes.contains(t, "✗ failed")
+	failRes.contains(t, "cli_error")
+	failRes.contains(t, "boom")
 
 	// Timed out turn (engine timeout_seconds=1).
 	toRes, err := s.e.Engine.StartSession(context.Background(), engine.StartRequest{
@@ -445,10 +446,14 @@ func TestWaitTimeoutSIGINTAndErrors(t *testing.T) {
 	waitForFile(t, ready)
 	defer s.domtest("cancel", slow.Session.ID)
 
-	// --timeout exits 1, stderr has message, stdout empty, turn still running.
+	// --timeout exits 1 and stderr has the message. Text mode has printed the
+	// header but no footer or response; --json prints nothing.
 	to := s.domtest("wait", "--timeout", "100ms", slow.Turn.TurnID).expect(t, 1)
-	if to.out != "" {
-		t.Fatalf("expected empty stdout on timeout, got %q", to.out)
+	if !strings.HasPrefix(to.out, "▶ ") || strings.Count(to.out, "\n") != 1 || strings.Contains(to.out, "✓") {
+		t.Fatalf("expected only the header on timeout, got %q", to.out)
+	}
+	if js := s.domtest("wait", "--json", "--timeout", "100ms", slow.Turn.TurnID).expect(t, 1); js.out != "" {
+		t.Fatalf("expected empty stdout on --json timeout, got %q", js.out)
 	}
 	if !strings.Contains(to.err, "timed out") {
 		t.Fatalf("expected timeout message on stderr, got %q", to.err)

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/kshitijskumar/dom/internal/errs"
@@ -255,6 +256,8 @@ type agyParser struct {
 	errorDetail       string
 	stats             *provider.Stats
 	sawResult         bool
+	subagentSteps     map[int]bool
+	activity          []provider.Activity
 }
 
 type agyEvent struct {
@@ -266,6 +269,11 @@ type agyEvent struct {
 		StepType       string `json:"step_type"`
 		TextDelta      string `json:"text_delta"`
 		ToolName       string `json:"tool_name"`
+		State          string `json:"state"`
+		// ToolInfo and SubagentInfo are decoded on demand so an unexpected
+		// shape cannot break the rest of the event.
+		ToolInfo     json.RawMessage `json:"tool_info"`
+		SubagentInfo json.RawMessage `json:"subagent_info"`
 	} `json:"step_update"`
 	Result *struct {
 		ConversationID string `json:"conversation_id"`
@@ -311,7 +319,10 @@ func (p *agyParser) Feed(line []byte) {
 				p.responseBuf.WriteString(su.TextDelta)
 				p.progress = p.responseBuf.String()
 			}
+		case "subagent":
+			p.feedSubagent(su.StepIndex, su.ToolName, su.State, su.SubagentInfo)
 		case "tool":
+			p.feedTool(su.ToolName, su.State, su.ToolInfo)
 			if su.ToolName != "" && (!p.hasResponseStep || su.StepIndex != p.responseStepIndex) {
 				p.progress = "Running tool: " + su.ToolName
 			}
@@ -361,4 +372,91 @@ func (p *agyParser) Result() provider.Result {
 
 func (p *agyParser) CheckResume(prevID string) error {
 	return checkSameID("agy conversation", prevID, p.conversationID)
+}
+
+var agyExitCode = regexp.MustCompile(`Command exited with code (\d+)`)
+
+var agyToolKinds = map[string]provider.ActivityKind{
+	"read_file":                  provider.ActivityRead,
+	"view_file":                  provider.ActivityRead,
+	"write_file":                 provider.ActivityEdit,
+	"edit_file":                  provider.ActivityEdit,
+	"replace_file_content":       provider.ActivityEdit,
+	"multi_replace_file_content": provider.ActivityEdit,
+	"grep_search":                provider.ActivitySearch,
+	"find_by_name":               provider.ActivitySearch,
+	"list_dir":                   provider.ActivitySearch,
+	"codebase_search":            provider.ActivitySearch,
+	"run_command":                provider.ActivityCommand,
+}
+
+// agyTargetParams are tried in order for tools without a Path parameter.
+var agyTargetParams = []string{"Path", "TargetFile", "AbsolutePath", "SearchPath", "DirectoryPath"}
+
+func (p *agyParser) feedTool(name, state string, raw json.RawMessage) {
+	if state != "DONE" && state != "ERROR" {
+		return
+	}
+	var info struct {
+		Parameters map[string]json.RawMessage `json:"parameters"`
+		Output     json.RawMessage            `json:"output"`
+	}
+	_ = json.Unmarshal(raw, &info)
+	str := func(key string) string {
+		var v string
+		_ = json.Unmarshal(info.Parameters[key], &v)
+		return v
+	}
+	kind, ok := agyToolKinds[name]
+	if !ok {
+		kind = provider.ActivityTool
+	}
+	a := provider.Activity{Kind: kind, Tool: name, Failed: state == "ERROR"}
+	switch kind {
+	case provider.ActivityCommand:
+		a.Target = str("CommandLine")
+		if !a.Failed {
+			var out string
+			_ = json.Unmarshal(info.Output, &out)
+			if m := agyExitCode.FindStringSubmatch(out); m != nil && m[1] != "0" {
+				a.Failed = true
+			}
+		}
+	case provider.ActivityTool:
+	default:
+		for _, k := range agyTargetParams {
+			if a.Target = str(k); a.Target != "" {
+				break
+			}
+		}
+	}
+	p.activity = append(p.activity, a)
+}
+
+func (p *agyParser) feedSubagent(step int, tool, state string, raw json.RawMessage) {
+	if tool != "invoke_subagent" || state != "ACTIVE" || p.subagentSteps[step] {
+		return
+	}
+	var info struct {
+		Subagents []struct {
+			Role string `json:"role"`
+		} `json:"subagents"`
+	}
+	if json.Unmarshal(raw, &info) != nil || len(info.Subagents) == 0 {
+		return
+	}
+	if p.subagentSteps == nil {
+		p.subagentSteps = map[int]bool{}
+	}
+	p.subagentSteps[step] = true
+	for _, sa := range info.Subagents {
+		p.activity = append(p.activity, provider.Activity{Kind: provider.ActivitySubagent, Tool: tool, Target: sa.Role})
+	}
+}
+
+// DrainActivity implements provider.ActivitySource.
+func (p *agyParser) DrainActivity() []provider.Activity {
+	out := p.activity
+	p.activity = nil
+	return out
 }

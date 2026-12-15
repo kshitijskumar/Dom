@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/kshitijskumar/dom/internal/errs"
@@ -172,6 +173,25 @@ type codexParser struct {
 	turnFailedError string
 	fallbackError   string
 	stats           *provider.Stats
+	activity        []provider.Activity
+}
+
+// codexItem is the item of an item.* event.
+type codexItem struct {
+	Type     string          `json:"type"`
+	Text     string          `json:"text"`
+	Command  string          `json:"command"`
+	Status   string          `json:"status"`
+	ExitCode json.RawMessage `json:"exit_code"`
+	Server   string          `json:"server"`
+	Tool     string          `json:"tool"`
+	Changes  []struct {
+		Path string `json:"path"`
+	} `json:"changes"`
+	Content []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	} `json:"content"`
 }
 
 type codexEvent struct {
@@ -181,14 +201,7 @@ type codexEvent struct {
 	Error    *struct {
 		Message string `json:"message"`
 	} `json:"error"`
-	Item *struct {
-		Type    string `json:"type"`
-		Text    string `json:"text"`
-		Content []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
-		} `json:"content"`
-	} `json:"item"`
+	Item  *codexItem `json:"item"`
 	Usage *struct {
 		InputTokens  int64 `json:"input_tokens"`
 		OutputTokens int64 `json:"output_tokens"`
@@ -211,6 +224,9 @@ func (p *codexParser) Feed(line []byte) {
 	case "item.updated", "item.completed":
 		if ev.Item == nil {
 			return
+		}
+		if ev.Type == "item.completed" {
+			p.feedItem(ev.Item)
 		}
 		if ev.Item.Type != "agent_message" && ev.Item.Type != "message" {
 			return
@@ -268,4 +284,61 @@ func (p *codexParser) Result() provider.Result {
 
 func (p *codexParser) CheckResume(prevID string) error {
 	return checkSameID("codex thread", prevID, p.threadID)
+}
+
+func (p *codexParser) feedItem(it *codexItem) {
+	failed := it.Status == "failed"
+	switch it.Type {
+	case "command_execution":
+		var code int
+		if json.Unmarshal(it.ExitCode, &code) == nil && code != 0 {
+			failed = true
+		}
+		p.activity = append(p.activity, provider.Activity{
+			Kind: provider.ActivityCommand, Tool: it.Type, Target: unwrapShell(it.Command), Failed: failed,
+		})
+	case "file_change":
+		for _, c := range it.Changes {
+			p.activity = append(p.activity, provider.Activity{
+				Kind: provider.ActivityEdit, Tool: it.Type, Target: c.Path, Failed: failed,
+			})
+		}
+	case "web_search":
+		p.activity = append(p.activity, provider.Activity{Kind: provider.ActivityTool, Tool: "web_search", Failed: failed})
+	case "mcp_tool_call":
+		p.activity = append(p.activity, provider.Activity{
+			Kind: provider.ActivityTool, Tool: it.Server + "/" + it.Tool, Failed: failed,
+		})
+	}
+}
+
+// unwrapShell strips a leading shell wrapper (bash, sh or zsh, bare or by
+// path, with -c or -lc) and the quotes around its script.
+func unwrapShell(cmd string) string {
+	cmd = strings.TrimSpace(cmd)
+	exe, rest, ok := strings.Cut(cmd, " ")
+	if !ok {
+		return cmd
+	}
+	switch filepath.Base(exe) {
+	case "bash", "sh", "zsh":
+	default:
+		return cmd
+	}
+	flag, script, ok := strings.Cut(strings.TrimSpace(rest), " ")
+	if !ok || (flag != "-c" && flag != "-lc") {
+		return cmd
+	}
+	script = strings.TrimSpace(script)
+	if n := len(script); n >= 2 && (script[0] == '\'' || script[0] == '"') && script[n-1] == script[0] {
+		script = script[1 : n-1]
+	}
+	return script
+}
+
+// DrainActivity implements provider.ActivitySource.
+func (p *codexParser) DrainActivity() []provider.Activity {
+	out := p.activity
+	p.activity = nil
+	return out
 }

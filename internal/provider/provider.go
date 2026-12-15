@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/kshitijskumar/dom/internal/config"
 	"github.com/kshitijskumar/dom/internal/errs"
@@ -61,6 +62,34 @@ type OutputParser interface {
 	// shows prevID's conversation was continued (the same id, or a new id the
 	// CLI documents for a resume); otherwise why it looks like a fresh session.
 	CheckResume(prevID string) error
+}
+
+// ActivityKind classifies one top-level tool event.
+type ActivityKind string
+
+const (
+	ActivityRead     ActivityKind = "read"
+	ActivitySearch   ActivityKind = "search"
+	ActivityEdit     ActivityKind = "edit"
+	ActivityCommand  ActivityKind = "command"
+	ActivitySubagent ActivityKind = "subagent"
+	ActivityTool     ActivityKind = "tool"
+)
+
+// Activity is one top-level tool event. It is also the activity.jsonl line schema.
+type Activity struct {
+	Kind   ActivityKind `json:"kind"`
+	Tool   string       `json:"tool"`             // provider tool name
+	Target string       `json:"target,omitempty"` // path, command, subagent label; sanitized by the runner
+	Failed bool         `json:"failed,omitempty"`
+	End    bool         `json:"end,omitempty"` // subagent finish (Kind == subagent only)
+	At     time.Time    `json:"at"`            // stamped by the runner
+}
+
+// ActivitySource is optionally implemented by an OutputParser.
+type ActivitySource interface {
+	// DrainActivity returns the activity parsed since the last call, then forgets it.
+	DrainActivity() []Activity
 }
 
 // Result is what a parser extracted from a finished turn.

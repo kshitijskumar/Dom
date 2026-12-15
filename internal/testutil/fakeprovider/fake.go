@@ -90,6 +90,7 @@ type parser struct {
 	progress    string
 	res         provider.Result
 	resumedFrom string
+	activity    []provider.Activity
 }
 
 type line struct {
@@ -97,6 +98,8 @@ type line struct {
 	ID    string          `json:"id"`
 	Text  string          `json:"text"`
 	Stats *provider.Stats `json:"stats"`
+
+	Activity *provider.Activity `json:"activity"`
 
 	ResumedFrom string `json:"resumed_from"`
 }
@@ -111,12 +114,23 @@ func (p *parser) Feed(b []byte) {
 		p.res.ProviderSessionID = l.ID
 	case "progress":
 		p.progress = l.Text
+	case "activity":
+		if l.Activity != nil {
+			p.activity = append(p.activity, *l.Activity)
+		}
 	case "resume":
 		p.resumedFrom = l.ResumedFrom
 	case "final":
 		p.res.FinalMessage = l.Text
 		p.res.Stats = l.Stats
 	}
+}
+
+// DrainActivity implements provider.ActivitySource.
+func (p *parser) DrainActivity() []provider.Activity {
+	out := p.activity
+	p.activity = nil
+	return out
 }
 
 func (p *parser) Progress() string        { return p.progress }

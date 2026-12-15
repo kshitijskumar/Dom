@@ -86,6 +86,8 @@ type TurnResponse struct {
 	Provider           string           `json:"provider"`
 	EffectiveModel     string           `json:"effective_model"`
 	EffectiveEffort    policy.Effort    `json:"effective_effort"`
+	Label              string           `json:"label,omitempty"`
+	Identity           string           `json:"identity,omitempty"`
 	Permissions        policy.Tier      `json:"permissions"`
 	MaxChildPermission policy.Tier      `json:"max_child_permission"`
 	Depth              int              `json:"depth"`
@@ -583,9 +585,10 @@ func (h *handlers) turnResponseFromTurn(t store.Turn, progress string, slice *st
 		RemediationHint:    turnFailureHint(t.Status, t.FailureReason),
 		Advisory:           advisory,
 	}
+	resp.Label, resp.Identity = h.eng.Identity(t)
 	if t.Status == store.StatusRunning {
 		resp.Progress = progress
-		resp.RunningHint = h.runningHint(t.TurnID)
+		resp.RunningHint = h.runningHint(t.TurnID, resp.Identity)
 	}
 	if slice != nil {
 		resp.Content = slice.Content
@@ -625,11 +628,11 @@ func truncationHint(sessionID string, turnNumber int, nextOffset int64) string {
 	return fmt.Sprintf("Output truncated. Call get_session with session_id=%q, turn_number=%d, offset=%d to read more.", sessionID, turnNumber, nextOffset)
 }
 
-func (h *handlers) runningHint(turnID string) string {
+func (h *handlers) runningHint(turnID, identity string) string {
 	if h.nested {
 		return fmt.Sprintf("Still running. dom will not notify you when it finishes; call wait_turn with turn_id %s until the status is no longer running before you end your turn.", turnID)
 	}
-	return fmt.Sprintf("Still running. In an interactive session, run `%s wait %s` as a background shell task to be woken when it finishes. dom will not notify you via MCP; in print/non-interactive mode or when background shell tasks are unavailable, keep calling wait_turn with turn_id %s until the status is no longer running before you end your turn.", h.domCmd, turnID, turnID)
+	return fmt.Sprintf("Still running. In an interactive session, run `%s wait %s` as a background shell task to be woken when it finishes. When launching it, set the background task's description (Claude Code Bash \"description\") to %q. dom will not notify you via MCP; in print/non-interactive mode or when background shell tasks are unavailable, keep calling wait_turn with turn_id %s until the status is no longer running before you end your turn.", h.domCmd, turnID, identity, turnID)
 }
 
 func resolveWaitSeconds(req *int, configDefault, minSecs int) (int, error) {
