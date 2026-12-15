@@ -62,8 +62,8 @@ func inside(rel string) bool {
 	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-// shortCommand keeps the first three words of the command, ignoring leading
-// cd segments, cut to 40 runes.
+// shortCommand keeps the first three words of the first segment after any
+// leading cd segments, cut to 40 runes.
 func shortCommand(cmd string) string {
 	var segs []string
 	for _, s1 := range strings.Split(cmd, "&&") {
@@ -76,7 +76,10 @@ func shortCommand(cmd string) string {
 	for len(segs) > 0 && firstWord(segs[0]) == "cd" {
 		segs = segs[1:]
 	}
-	words := strings.Fields(strings.Join(segs, " && "))
+	if len(segs) == 0 {
+		return ""
+	}
+	words := strings.Fields(segs[0])
 	if len(words) > 3 {
 		words = words[:3]
 	}

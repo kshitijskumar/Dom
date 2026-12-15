@@ -44,6 +44,8 @@ func TestShortCommand(t *testing.T) {
 		{"cd x && go test ./... -run Foo", "go test ./..."},
 		{"cd a; cd b && make test", "make test"},
 		{"go   vet\n./...", "go vet ./..."},
+		{"go test && echo done", "go test"},
+		{"ls; pwd", "ls"},
 		{"ls", "ls"},
 		{"cd /tmp", ""},
 		{"", ""},
