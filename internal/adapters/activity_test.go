@@ -175,6 +175,7 @@ func TestCodexActivity(t *testing.T) {
 		item("file_change", `,"changes":[{"path":"/w/a.go","kind":"update"},{"path":"/w/b.go","kind":"add"}],"status":"completed"`),
 		item("file_change", `,"changes":[{"path":"/w/c.go"}],"status":"failed"`),
 		item("web_search", `,"query":"secret"`),
+		item("web_search", `,"status":"failed"`),
 		item("mcp_tool_call", `,"server":"dom","tool":"start_session","status":"failed"`),
 		item("reasoning", `,"text":"x"`),
 		`{"type":"item.updated","item":{"type":"command_execution","command":"ls","exit_code":1}}`,
@@ -188,6 +189,7 @@ func TestCodexActivity(t *testing.T) {
 		{Kind: provider.ActivityEdit, Tool: "file_change", Target: "/w/b.go"},
 		{Kind: provider.ActivityEdit, Tool: "file_change", Target: "/w/c.go", Failed: true},
 		{Kind: provider.ActivityTool, Tool: "web_search"},
+		{Kind: provider.ActivityTool, Tool: "web_search", Failed: true},
 		{Kind: provider.ActivityTool, Tool: "dom/start_session", Failed: true},
 	}
 	if !reflect.DeepEqual(got, want) {

@@ -302,7 +302,7 @@ func (p *codexParser) feedItem(typ, command, status string, exitCode json.RawMes
 			})
 		}
 	case "web_search":
-		p.activity = append(p.activity, provider.Activity{Kind: provider.ActivityTool, Tool: "web_search"})
+		p.activity = append(p.activity, provider.Activity{Kind: provider.ActivityTool, Tool: "web_search", Failed: failed})
 	case "mcp_tool_call":
 		p.activity = append(p.activity, provider.Activity{
 			Kind: provider.ActivityTool, Tool: server + "/" + tool, Failed: failed,
