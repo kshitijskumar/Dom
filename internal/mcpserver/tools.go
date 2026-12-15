@@ -632,7 +632,7 @@ func (h *handlers) runningHint(turnID, identity string) string {
 	if h.nested {
 		return fmt.Sprintf("Still running. dom will not notify you when it finishes; call wait_turn with turn_id %s until the status is no longer running before you end your turn.", turnID)
 	}
-	return fmt.Sprintf("Still running. In an interactive session, run `%s wait %s` as a background shell task to be woken when it finishes. When launching it, set the background task's description (Claude Code Bash \"description\") to \"%s\". dom will not notify you via MCP; in print/non-interactive mode or when background shell tasks are unavailable, keep calling wait_turn with turn_id %s until the status is no longer running before you end your turn.", h.domCmd, turnID, identity, turnID)
+	return fmt.Sprintf("Still running. In an interactive session, run `%s wait %s` as a background shell task to be woken when it finishes. When launching it, set the background task's description (Claude Code Bash \"description\") to %q. dom will not notify you via MCP; in print/non-interactive mode or when background shell tasks are unavailable, keep calling wait_turn with turn_id %s until the status is no longer running before you end your turn.", h.domCmd, turnID, identity, turnID)
 }
 
 func resolveWaitSeconds(req *int, configDefault, minSecs int) (int, error) {

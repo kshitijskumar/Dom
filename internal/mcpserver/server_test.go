@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -1300,5 +1301,13 @@ func TestIdentityOnEveryTurnResponse(t *testing.T) {
 	}))
 	if plain.Label != "" || plain.Identity != `fake fake-model-fast medium · "fix the failing test please"` {
 		t.Fatalf("plain label %q identity %q", plain.Label, plain.Identity)
+	}
+	// The identity of an unlabelled session contains quotes, so the hint must escape them.
+	slow := decodeText[mcpserver.TurnResponse](t, callTool(t, env.session, "start_session", map[string]any{
+		"prompt": sc{SleepMs: 4000}.JSON(), "model": "fake-fast", "wait_seconds": 0,
+	}))
+	defer callTool(t, env.session, "cancel_turn", map[string]any{"session_id": slow.SessionID})
+	if !strings.Contains(slow.RunningHint, "to "+strconv.Quote(slow.Identity)+".") {
+		t.Fatalf("running_hint does not quote the identity: %q", slow.RunningHint)
 	}
 }
