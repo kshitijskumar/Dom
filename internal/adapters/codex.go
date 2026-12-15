@@ -176,6 +176,24 @@ type codexParser struct {
 	activity        []provider.Activity
 }
 
+// codexItem is the item of an item.* event.
+type codexItem struct {
+	Type     string          `json:"type"`
+	Text     string          `json:"text"`
+	Command  string          `json:"command"`
+	Status   string          `json:"status"`
+	ExitCode json.RawMessage `json:"exit_code"`
+	Server   string          `json:"server"`
+	Tool     string          `json:"tool"`
+	Changes  []struct {
+		Path string `json:"path"`
+	} `json:"changes"`
+	Content []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	} `json:"content"`
+}
+
 type codexEvent struct {
 	Type     string `json:"type"`
 	ThreadID string `json:"thread_id"`
@@ -183,22 +201,7 @@ type codexEvent struct {
 	Error    *struct {
 		Message string `json:"message"`
 	} `json:"error"`
-	Item *struct {
-		Type     string          `json:"type"`
-		Text     string          `json:"text"`
-		Command  string          `json:"command"`
-		Status   string          `json:"status"`
-		ExitCode json.RawMessage `json:"exit_code"`
-		Server   string          `json:"server"`
-		Tool     string          `json:"tool"`
-		Changes  []struct {
-			Path string `json:"path"`
-		} `json:"changes"`
-		Content []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
-		} `json:"content"`
-	} `json:"item"`
+	Item  *codexItem `json:"item"`
 	Usage *struct {
 		InputTokens  int64 `json:"input_tokens"`
 		OutputTokens int64 `json:"output_tokens"`
@@ -223,7 +226,7 @@ func (p *codexParser) Feed(line []byte) {
 			return
 		}
 		if ev.Type == "item.completed" {
-			p.feedItem(ev.Item.Type, ev.Item.Command, ev.Item.Status, ev.Item.ExitCode, ev.Item.Server, ev.Item.Tool, ev.Item.Changes)
+			p.feedItem(ev.Item)
 		}
 		if ev.Item.Type != "agent_message" && ev.Item.Type != "message" {
 			return
@@ -283,30 +286,28 @@ func (p *codexParser) CheckResume(prevID string) error {
 	return checkSameID("codex thread", prevID, p.threadID)
 }
 
-func (p *codexParser) feedItem(typ, command, status string, exitCode json.RawMessage, server, tool string, changes []struct {
-	Path string `json:"path"`
-}) {
-	failed := status == "failed"
-	switch typ {
+func (p *codexParser) feedItem(it *codexItem) {
+	failed := it.Status == "failed"
+	switch it.Type {
 	case "command_execution":
 		var code int
-		if json.Unmarshal(exitCode, &code) == nil && code != 0 {
+		if json.Unmarshal(it.ExitCode, &code) == nil && code != 0 {
 			failed = true
 		}
 		p.activity = append(p.activity, provider.Activity{
-			Kind: provider.ActivityCommand, Tool: typ, Target: unwrapShell(command), Failed: failed,
+			Kind: provider.ActivityCommand, Tool: it.Type, Target: unwrapShell(it.Command), Failed: failed,
 		})
 	case "file_change":
-		for _, c := range changes {
+		for _, c := range it.Changes {
 			p.activity = append(p.activity, provider.Activity{
-				Kind: provider.ActivityEdit, Tool: typ, Target: c.Path, Failed: failed,
+				Kind: provider.ActivityEdit, Tool: it.Type, Target: c.Path, Failed: failed,
 			})
 		}
 	case "web_search":
 		p.activity = append(p.activity, provider.Activity{Kind: provider.ActivityTool, Tool: "web_search", Failed: failed})
 	case "mcp_tool_call":
 		p.activity = append(p.activity, provider.Activity{
-			Kind: provider.ActivityTool, Tool: server + "/" + tool, Failed: failed,
+			Kind: provider.ActivityTool, Tool: it.Server + "/" + it.Tool, Failed: failed,
 		})
 	}
 }
