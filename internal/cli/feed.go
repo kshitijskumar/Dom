@@ -27,6 +27,14 @@ const (
 	childTerminal
 )
 
+type testOutcome string
+
+const (
+	testNone   testOutcome = ""
+	testPassed testOutcome = "passed"
+	testFailed testOutcome = "failed"
+)
+
 // cmdClass is how a command is classified by its leading words.
 type cmdClass struct {
 	words []string
@@ -99,7 +107,7 @@ type activityFeed struct {
 	running     bool
 	toolUses    int
 	edited      map[string]bool
-	testResult  string // "", "passed" or "failed"
+	testResult  testOutcome
 	fold        foldState
 	lastFold    time.Time
 	lastPrinted time.Time
@@ -157,9 +165,9 @@ func childStateOf(t store.Turn) childState {
 func (f *activityFeed) recordTest(a provider.Activity) {
 	if matched, test := classifyCommand(a.Target); matched && test {
 		if a.Failed {
-			f.testResult = "failed"
+			f.testResult = testFailed
 		} else {
-			f.testResult = "passed"
+			f.testResult = testPassed
 		}
 	}
 }
@@ -258,8 +266,8 @@ func (f *activityFeed) footer(t store.Turn) string {
 	if n := len(f.edited); n > 0 {
 		parts = append(parts, fmt.Sprintf("%d %s edited", n, plural(n, "file", "files")))
 	}
-	if f.testResult != "" {
-		parts = append(parts, "tests "+f.testResult)
+	if f.testResult != testNone {
+		parts = append(parts, "tests "+string(f.testResult))
 	}
 	if t.FailureReason != "" {
 		parts = append(parts, strings.TrimSuffix(fmt.Sprintf("%s: %s", t.FailureReason, t.FailureDetail), ": "))

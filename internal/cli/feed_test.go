@@ -106,11 +106,11 @@ func TestFeedCommandsAndTests(t *testing.T) {
 	}
 	// The last test command decides the result; a build does not.
 	f.step(at(60), []provider.Activity{failed(act(provider.ActivityCommand, "Bash", "go vet ./...", 55))}, nil, false)
-	if f.testResult != "passed" {
+	if f.testResult != testPassed {
 		t.Fatal(f.testResult)
 	}
 	f.step(at(61), []provider.Activity{failed(act(provider.ActivityCommand, "Bash", "pytest -x", 58))}, nil, false)
-	if f.testResult != "failed" {
+	if f.testResult != testFailed {
 		t.Fatal(f.testResult)
 	}
 }
