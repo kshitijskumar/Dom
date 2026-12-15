@@ -327,3 +327,7 @@ func TestResolvedTargetsPinTheWatchedTurn(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+func TestFeedFailedCommandWithEmptyTarget(t *testing.T) {
+	eq(t, newFeed().step(at(2), []provider.Activity{failed(act(provider.ActivityCommand, "Bash", "", 2))}, nil, false), "00:02 ran ✗")
+}

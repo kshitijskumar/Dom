@@ -211,7 +211,7 @@ func (f *activityFeed) step(now time.Time, acts []provider.Activity, kids []engi
 			milestone(a.At, "ran "+a.Target+" "+mark(a.Failed))
 		case a.Failed:
 			if a.Kind == provider.ActivityCommand {
-				milestone(a.At, "ran "+a.Target+" ✗")
+				milestone(a.At, joinWords("ran", a.Target, "✗"))
 			} else {
 				milestone(a.At, joinWords(a.Tool, a.Target, "✗"))
 			}
