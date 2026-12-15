@@ -5,6 +5,7 @@ import (
 	"sort"
 
 	"github.com/kshitijskumar/dom/internal/errs"
+	"github.com/kshitijskumar/dom/internal/provider"
 	"github.com/kshitijskumar/dom/internal/store"
 )
 
@@ -127,5 +128,58 @@ func (e *Engine) ListSessions(ctx context.Context, f ListFilter) ([]SessionSumma
 		}
 		return out[i].Session.ID > out[j].Session.ID
 	})
+	return out, nil
+}
+
+// ResolveTarget returns the turn a wait target refers to (reconciled), with the same errors as WaitTurns.
+func (e *Engine) ResolveTarget(t WaitTarget) (store.Turn, error) {
+	e.reconcile(t.SessionID)
+	return e.resolveTurn(t.SessionID, t.TurnID)
+}
+
+// Reload re-reads a turn's record from the store (no reconcile; WaitTurns reconciles its targets).
+func (e *Engine) Reload(t store.Turn) (store.Turn, error) {
+	return e.st.LoadTurn(t.SessionID, t.TurnNumber)
+}
+
+// ReadActivity returns the activity lines of a turn after offset and the offset after the last complete line.
+func (e *Engine) ReadActivity(t store.Turn, offset int64) ([]provider.Activity, int64, error) {
+	return e.st.ReadActivity(t.SessionID, t.TurnNumber, offset)
+}
+
+// ChildTurn is a direct child turn of a watched turn.
+type ChildTurn struct {
+	Turn     store.Turn
+	Label    string
+	Identity string
+}
+
+// ChildTurns lists the turns of sessions whose ParentSessionID == parent.SessionID that started
+// at or after parent.StartedAt (and, when the parent has ended, at or before parent.EndedAt),
+// ordered by StartedAt. Direct children only. Reads the store; no reconcile.
+func (e *Engine) ChildTurns(parent store.Turn) ([]ChildTurn, error) {
+	ids, err := e.st.ListSessionIDs()
+	if err != nil {
+		return nil, err
+	}
+	var out []ChildTurn
+	for _, id := range ids {
+		sess, err := e.st.LoadSession(id)
+		if err != nil || sess.ParentSessionID != parent.SessionID {
+			continue
+		}
+		for n := 1; n <= sess.TurnCount; n++ {
+			t, err := e.st.LoadTurn(id, n)
+			if err != nil {
+				continue
+			}
+			if t.StartedAt.Before(parent.StartedAt) || (parent.EndedAt != nil && t.StartedAt.After(*parent.EndedAt)) {
+				continue
+			}
+			label, identity := e.Identity(t)
+			out = append(out, ChildTurn{Turn: t, Label: label, Identity: identity})
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Turn.StartedAt.Before(out[j].Turn.StartedAt) })
 	return out, nil
 }
