@@ -1253,3 +1253,52 @@ func TestNestedMCPServerOmitsDomWait(t *testing.T) {
 		t.Fatalf("malformed caller env missing wait_turn fallback: %q", badInit.Instructions)
 	}
 }
+
+func TestIdentityOnEveryTurnResponse(t *testing.T) {
+	env := newFakeMCPEnv(t, "")
+	initRes := env.session.InitializeResult()
+	for _, phrase := range []string{"identity", "description"} {
+		if !strings.Contains(initRes.Instructions, phrase) {
+			t.Fatalf("server Instructions lack %q: %q", phrase, initRes.Instructions)
+		}
+	}
+
+	const want = "Dev · fake fake-model-fast medium"
+	res := callTool(t, env.session, "start_session", map[string]any{
+		"prompt":       sc{SleepMs: 4000, Final: "x"}.JSON(),
+		"model":        "fake-fast",
+		"label":        "Dev",
+		"wait_seconds": 0,
+	})
+	if res.IsError {
+		t.Fatalf("start_session: %+v", res.Content)
+	}
+	tr := decodeText[mcpserver.TurnResponse](t, res)
+	if tr.Label != "Dev" || tr.Identity != want {
+		t.Fatalf("start_session label %q identity %q", tr.Label, tr.Identity)
+	}
+	if !strings.Contains(tr.RunningHint, `"`+want+`"`) || !strings.Contains(tr.RunningHint, "description") {
+		t.Fatalf("running_hint lacks the identity: %q", tr.RunningHint)
+	}
+
+	wt := decodeText[mcpserver.TurnResponse](t, callTool(t, env.session, "wait_turn", map[string]any{"turn_id": tr.TurnID, "wait_seconds": 1}))
+	if wt.Identity != want {
+		t.Fatalf("wait_turn identity %q", wt.Identity)
+	}
+	gs := decodeText[mcpserver.GetSessionResponse](t, callTool(t, env.session, "get_session", map[string]any{"session_id": tr.SessionID}))
+	if gs.Turn == nil || gs.Turn.Identity != want || gs.Turn.Label != "Dev" {
+		t.Fatalf("get_session turn %+v", gs.Turn)
+	}
+	cr := decodeText[mcpserver.CancelTurnResponse](t, callTool(t, env.session, "cancel_turn", map[string]any{"session_id": tr.SessionID}))
+	if cr.Turn.Identity != want || cr.Turn.Label != "Dev" {
+		t.Fatalf("cancel_turn turn %+v", cr.Turn)
+	}
+
+	// Without a label the identity carries a prompt snippet and label is omitted.
+	plain := decodeText[mcpserver.TurnResponse](t, callTool(t, env.session, "start_session", map[string]any{
+		"prompt": "fix the failing test please", "model": "fake-fast",
+	}))
+	if plain.Label != "" || plain.Identity != `fake fake-model-fast medium · "fix the failing test please"` {
+		t.Fatalf("plain label %q identity %q", plain.Label, plain.Identity)
+	}
+}
