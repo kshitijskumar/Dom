@@ -249,11 +249,11 @@ func (e *claudeEvent) blocks() []claudeBlock {
 	return bs
 }
 
-func (p *claudeParser) feedTools(ev *claudeEvent) {
+func (p *claudeParser) feedTools(ev *claudeEvent, blocks []claudeBlock) {
 	if ev.ParentToolUseID != nil {
 		return
 	}
-	for _, b := range ev.blocks() {
+	for _, b := range blocks {
 		switch {
 		case ev.Type == "assistant" && b.Type == "tool_use":
 			p.toolUse(b)
@@ -326,9 +326,10 @@ func (p *claudeParser) Feed(line []byte) {
 		if ev.SessionID != "" {
 			p.sessionID = ev.SessionID
 		}
-		p.feedTools(&ev)
+		blocks := ev.blocks()
+		p.feedTools(&ev, blocks)
 		var parts []string
-		for _, block := range ev.blocks() {
+		for _, block := range blocks {
 			if block.Type == "text" && block.Text != "" {
 				parts = append(parts, block.Text)
 			}
@@ -339,7 +340,7 @@ func (p *claudeParser) Feed(line []byte) {
 			p.fallbackText = text
 		}
 	case "user":
-		p.feedTools(&ev)
+		p.feedTools(&ev, ev.blocks())
 	case "result":
 		p.sawResult = true
 		if ev.SessionID != "" {
