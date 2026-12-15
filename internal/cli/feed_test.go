@@ -245,15 +245,15 @@ func TestFeedStillRunningAndPrefix(t *testing.T) {
 }
 
 func TestWaitPrefixes(t *testing.T) {
-	mk := func(sid string, n int) *watched {
-		return &watched{turn: store.Turn{SessionID: sid, TurnNumber: n}}
+	mk := func(sid string, n int, name string) *watched {
+		return &watched{turn: store.Turn{SessionID: sid, TurnNumber: n}, name: name}
 	}
-	ws := []*watched{mk("aaaaaaaa1111", 1), mk("bbbbbbbb2222", 2), mk("cccccccc3333", 1)}
-	got := waitPrefixes(ws, []string{"Dev", "Dev", "codex"})
+	ws := []*watched{mk("aaaaaaaa1111", 1, "Dev"), mk("bbbbbbbb2222", 2, "Dev"), mk("cccccccc3333", 1, "codex")}
+	got := waitPrefixes(ws)
 	if got[0] != "[Dev aaaaaa-1] " || got[1] != "[Dev bbbbbb-2] " || got[2] != "[codex] " {
 		t.Fatalf("%q", got)
 	}
-	if got := waitPrefixes(ws[:1], []string{"Dev"}); got[0] != "" {
+	if got := waitPrefixes(ws[:1]); got[0] != "" {
 		t.Fatalf("single target prefix %q", got[0])
 	}
 }

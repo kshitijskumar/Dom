@@ -103,34 +103,33 @@ const waitTick = time.Second
 
 // watched is one wait target with its live feed.
 type watched struct {
-	turn store.Turn
-	feed *activityFeed
-	off  int64
-	live bool
+	turn     store.Turn
+	name     string // label, or provider when unlabelled
+	identity string
+	feed     *activityFeed
+	off      int64
+	live     bool
 }
 
 // waitText waits in text mode, printing a live activity feed per target.
 func waitText(ctx context.Context, eng *engine.Engine, targets []engine.WaitTarget, untilAny bool) int {
 	ws := make([]*watched, len(targets))
-	names := make([]string, len(targets))
-	identities := make([]string, len(targets))
 	for i, target := range targets {
 		t, err := eng.ResolveTarget(target)
 		if err != nil {
 			return failure("%v", err)
 		}
 		label, identity := eng.Identity(t)
-		ws[i] = &watched{turn: t, live: !t.Status.Terminal()}
-		identities[i] = identity
-		names[i] = label
-		if names[i] == "" {
-			names[i] = t.Provider
+		name := label
+		if name == "" {
+			name = t.Provider
 		}
+		ws[i] = &watched{turn: t, name: name, identity: identity, live: !t.Status.Terminal()}
 	}
-	prefixes := waitPrefixes(ws, names)
+	prefixes := waitPrefixes(ws)
 	now := time.Now()
 	for i, w := range ws {
-		w.feed = newActivityFeed(w.turn, identities[i], prefixes[i])
+		w.feed = newActivityFeed(w.turn, w.identity, prefixes[i])
 		fmt.Println(w.feed.header())
 	}
 	for _, w := range ws {
@@ -220,17 +219,17 @@ func printLines(lines []string) {
 
 // waitPrefixes returns the line prefix per target: none for one target,
 // otherwise "[name] ", with a short turn id added when names collide.
-func waitPrefixes(ws []*watched, names []string) []string {
+func waitPrefixes(ws []*watched) []string {
 	out := make([]string, len(ws))
 	if len(ws) == 1 {
 		return out
 	}
 	count := map[string]int{}
-	for _, n := range names {
-		count[n]++
+	for _, w := range ws {
+		count[w.name]++
 	}
 	for i, w := range ws {
-		name := names[i]
+		name := w.name
 		if count[name] > 1 {
 			sid := w.turn.SessionID
 			if len(sid) > 6 {
