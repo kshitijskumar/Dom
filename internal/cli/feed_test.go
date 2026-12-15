@@ -319,3 +319,11 @@ func TestFeedTerminalDrainFlushesPendingFold(t *testing.T) {
 	eq(t, f.step(at(5), []provider.Activity{act(provider.ActivityRead, "Read", "b/y.go", 5), act(provider.ActivitySearch, "Grep", "", 5)}, nil, false))
 	eq(t, f.step(at(10), nil, nil, true), "00:05 explored 1 file (b) · 1 search")
 }
+
+func TestResolvedTargetsPinTheWatchedTurn(t *testing.T) {
+	ws := []*watched{{turn: store.Turn{SessionID: "s1", TurnID: "s1-3"}}}
+	got := resolvedTargets(ws)
+	if len(got) != 1 || got[0].SessionID != "s1" || got[0].TurnID != "s1-3" {
+		t.Fatalf("%+v", got)
+	}
+}

@@ -126,6 +126,7 @@ func waitText(ctx context.Context, eng *engine.Engine, targets []engine.WaitTarg
 		}
 		ws[i] = &watched{turn: t, name: name, identity: identity, live: !t.Status.Terminal()}
 	}
+	resolved := resolvedTargets(ws)
 	prefixes := waitPrefixes(ws)
 	now := time.Now()
 	for i, w := range ws {
@@ -145,7 +146,7 @@ func waitText(ctx context.Context, eng *engine.Engine, targets []engine.WaitTarg
 	}
 	done := make(chan outcome, 1)
 	go func() {
-		res, err := eng.WaitTurns(ctx, targets, untilAny)
+		res, err := eng.WaitTurns(ctx, resolved, untilAny)
 		done <- outcome{res, err}
 	}()
 
@@ -209,6 +210,16 @@ loop:
 		}
 	}
 	return exitOK
+}
+
+// resolvedTargets pins each target to the turn the feed watches, so the feed,
+// footer and response always describe the same turn.
+func resolvedTargets(ws []*watched) []engine.WaitTarget {
+	out := make([]engine.WaitTarget, len(ws))
+	for i, w := range ws {
+		out[i] = engine.WaitTarget{SessionID: w.turn.SessionID, TurnID: w.turn.TurnID}
+	}
+	return out
 }
 
 func printLines(lines []string) {
