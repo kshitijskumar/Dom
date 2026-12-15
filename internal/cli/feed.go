@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -294,7 +295,7 @@ func (s *foldState) add(a provider.Activity) {
 	switch a.Kind {
 	case provider.ActivityRead:
 		s.reads++
-		if d := filepath.Dir(a.Target); a.Target != "" && d != "." && !contains(s.readDirs, d) {
+		if d := filepath.Dir(a.Target); a.Target != "" && d != "." && !slices.Contains(s.readDirs, d) {
 			s.readDirs = append(s.readDirs, d)
 		}
 	case provider.ActivitySearch:
@@ -303,7 +304,7 @@ func (s *foldState) add(a provider.Activity) {
 		s.commands++
 	case provider.ActivityEdit:
 		s.edits++
-		if a.Target != "" && !contains(s.editPaths, a.Target) {
+		if a.Target != "" && !slices.Contains(s.editPaths, a.Target) {
 			s.editPaths = append(s.editPaths, a.Target)
 		}
 	default:
@@ -374,15 +375,6 @@ func joinWords(words ...string) string {
 		}
 	}
 	return strings.Join(out, " ")
-}
-
-func contains(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }
 
 // formatDuration renders 45s, 7m, 2m20s, 1h5m.
