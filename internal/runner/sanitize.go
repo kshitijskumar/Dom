@@ -43,7 +43,7 @@ func sanitizeMessage(s string) string {
 	lines := strings.Split(s, "\n")
 	i := 0
 	for i < len(lines) {
-		trimmed := strings.TrimSpace(strings.TrimSuffix(lines[i], "\r"))
+		trimmed := strings.TrimSpace(lines[i])
 		if trimmed == "" {
 			i++
 			continue
@@ -52,7 +52,7 @@ func sanitizeMessage(s string) string {
 			if fenceChar, count := leadingFence(trimmed); count >= 3 {
 				i++
 				for i < len(lines) {
-					closeLine := strings.TrimSpace(strings.TrimSuffix(lines[i], "\r"))
+					closeLine := strings.TrimSpace(lines[i])
 					closeIndent := leadingSpaces(lines[i])
 					i++
 					if closeIndent <= 3 && isClosingFence(closeLine, fenceChar, count) {
