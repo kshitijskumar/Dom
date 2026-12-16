@@ -126,6 +126,12 @@ func TestSanitizeMessage(t *testing.T) {
 			wantOK: true,
 		},
 		{
+			name:   "inline triple backticks treated as prose",
+			in:     "```dom wait``` now shows milestones.\nNext I'll update the tests.",
+			want:   "```dom wait``` now shows milestones. Next I'll update the tests.",
+			wantOK: true,
+		},
+		{
 			name:   "blank",
 			in:     "",
 			wantOK: false,

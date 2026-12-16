@@ -89,6 +89,9 @@ func leadingFence(trimmed string) (byte, int) {
 	for count < len(trimmed) && trimmed[count] == ch {
 		count++
 	}
+	if ch == '`' && strings.ContainsRune(trimmed[count:], '`') {
+		return 0, 0
+	}
 	return ch, count
 }
 
