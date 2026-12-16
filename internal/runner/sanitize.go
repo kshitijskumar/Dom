@@ -73,9 +73,8 @@ func sanitizeMessage(s string) string {
 	if text == "" {
 		return ""
 	}
-	r := []rune(text)
-	if len(r) > maxMessageRunes {
-		return strings.TrimRight(string(r[:maxMessageRunes-1]), " ") + "…"
+	if len([]rune(text)) > maxMessageRunes {
+		return strings.TrimRight(cutRunes(text, maxMessageRunes-1), " ") + "…"
 	}
 	return text
 }
