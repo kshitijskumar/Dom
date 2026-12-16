@@ -67,7 +67,7 @@ Orchestrator (Claude Code · Sonnet)
 
 ### 3. Watch live progress from your terminal
 
-Longer turns stream sanitized milestones (first file edits, test/build runs, failures, child turns) without dumping noisy tool output:
+Longer turns stream sanitized milestones (first file edits, test/build runs, failures, child turns, assistant progress messages) without dumping noisy tool output:
 
 ```bash
 $ dom wait sess_01abc-1
