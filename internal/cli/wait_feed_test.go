@@ -188,3 +188,74 @@ func TestWaitShowsChildTurns(t *testing.T) {
 	out := w.finish(t)
 	indexes(t, out, "▶ ", "↳ child Reviewer · fake fake-model-fast medium started", "↳ child Reviewer completed (", "✗ cancelled")
 }
+
+func TestWaitLiveAssistantMilestones(t *testing.T) {
+	s := newSess(t)
+	r := s.start("", script{SleepMs: 3500, Final: "final-answer"})
+	w := s.bgWait(r.Turn.TurnID)
+	time.Sleep(400 * time.Millisecond)
+	appendActivity(t, s, r.Turn,
+		provider.Activity{Kind: provider.ActivityRead, Tool: "Read", Target: "a/one.go"},
+		provider.Activity{Kind: provider.ActivityRead, Tool: "Read", Target: "b/two.go"},
+		provider.Activity{Kind: provider.ActivitySearch, Tool: "Grep"},
+		provider.Activity{Kind: provider.ActivityMessage, Target: "Found root cause."},
+	)
+	out := w.finish(t)
+	indexes(t, out,
+		"▶ fake fake-model-fast medium",
+		"explored 2 files (a, b) · 1 search",
+		"› Found root cause.",
+		"✓ completed in",
+		"3 tool uses",
+	)
+	if !strings.HasSuffix(out, "\nfinal-answer\n") {
+		t.Fatalf("final-answer not last:\n%s", out)
+	}
+}
+
+func TestWaitReattachAbsorbsAssistantMessagesAndDropsBlank(t *testing.T) {
+	s := newSess(t)
+	lines := []string{
+		`{"type":"activity","activity":{"kind":"message","target":"Earlier milestone"}}`,
+		`{"type":"activity","activity":{"kind":"message","target":"` + "```go\\nfunc x() {}\\n```" + `"}}`,
+		`{"type":"activity","activity":{"kind":"read","tool":"Read","target":"a.go"}}`,
+	}
+	r := s.start("", script{Out: lines, SleepMs: 2500, Final: "done"})
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		acts, _, _ := s.e.Engine.ReadActivity(r.Turn, 0)
+		if len(acts) == 2 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("runner never wrote expected 2 activity events")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	out := s.domtest("wait", r.Turn.TurnID).expect(t, 0).out
+	indexes(t, out, "▶ ", "resumed at ", "· 1 tool use so far", "✓ completed")
+	if strings.Contains(out, "› ") {
+		t.Fatalf("assistant message replayed on reattach:\n%s", out)
+	}
+}
+
+func TestWaitMultiTargetAssistantMilestones(t *testing.T) {
+	s := newSess(t)
+	r1, err := s.e.Engine.StartSession(context.Background(), engine.StartRequest{
+		Prompt: script{SleepMs: 3500, Final: "one"}.JSON(), Cwd: s.e.Cwd, Model: "fake-fast", Label: "Alpha",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r2, err := s.e.Engine.StartSession(context.Background(), engine.StartRequest{
+		Prompt: script{SleepMs: 3500, Final: "two"}.JSON(), Cwd: s.e.Cwd, Model: "fake-fast", Label: "Beta",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := s.bgWait(r1.Turn.TurnID, r2.Turn.TurnID)
+	time.Sleep(400 * time.Millisecond)
+	appendActivity(t, s, r1.Turn, provider.Activity{Kind: provider.ActivityMessage, Target: "Alpha progress"})
+	out := w.finish(t)
+	indexes(t, out, "[Alpha] ", "› Alpha progress", "[Alpha] ✓ completed", "[Beta] ✓ completed")
+}

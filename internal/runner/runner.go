@@ -199,8 +199,12 @@ func (r *run) execute() error {
 					if actLog == nil {
 						break
 					}
-					a.At = time.Now()
-					if b, err := json.Marshal(sanitize(a, t.Cwd)); err == nil {
+					sa, ok := sanitize(a, t.Cwd)
+					if !ok {
+						continue
+					}
+					sa.At = time.Now()
+					if b, err := json.Marshal(sa); err == nil {
 						actLog.Write(append(b, '\n'))
 					}
 				}

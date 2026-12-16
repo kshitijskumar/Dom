@@ -245,6 +245,12 @@ func (p *codexParser) Feed(line []byte) {
 			p.progress = text
 			p.finalMessage = text
 		}
+		if ev.Type == "item.completed" && strings.TrimSpace(text) != "" {
+			p.activity = append(p.activity, provider.Activity{
+				Kind:   provider.ActivityMessage,
+				Target: text,
+			})
+		}
 	case "turn.completed":
 		if ev.Usage != nil && (ev.Usage.InputTokens > 0 || ev.Usage.OutputTokens > 0) {
 			p.stats = &provider.Stats{

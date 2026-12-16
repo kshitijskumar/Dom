@@ -67,7 +67,7 @@ Orchestrator (Claude Code · Sonnet)
 
 ### 3. Watch live progress from your terminal
 
-Longer turns stream sanitized milestones (first file edits, test/build runs, failures, child turns) without dumping noisy tool output:
+Longer turns stream sanitized milestones (first file edits, test/build runs, failures, child turns, assistant progress messages) without dumping noisy tool output:
 
 ```bash
 $ dom wait sess_01abc-1
@@ -193,7 +193,7 @@ flowchart LR
 - **Single binary, shared store:** One static Go binary runs both the local stdio MCP server (`start_session`, `continue_session`, `wait_turn`, `cancel_turn`, `list_sessions`, `get_session` with byte-offset pagination) and the human CLI against the same local store.
 - **Detached turns, zero daemon:** Every turn executes in its own detached subprocess. Long-running work survives client restarts and Remote Control disconnects without running an always-on background daemon.
 - **Hybrid async & background wake-up:** Fast turns finish and return in a single MCP call. For longer turns, `dom` returns a running handle (`session_id`, `turn_id`, `identity`); interactive Claude Code and Antigravity sessions can background `dom wait <turn_id>` so the harness wakes the calling model when the turn finishes, while non-interactive surfaces (`claude -p`, `agy -p`, Codex) poll `wait_turn`.
-- **Live activity feed:** The runner records sanitized milestones (tool names, relative paths, short command prefixes — never file contents or raw output) to `activity.jsonl`, powering `dom wait`'s live progress feed and summary footer.
+- **Live activity feed:** The runner records sanitized milestones (tool names, relative paths, short command prefixes, and single-line truncated assistant progress messages — never file-read contents or raw tool output) to `activity.jsonl`, powering `dom wait`'s live progress feed and summary footer.
 - **Permissions, write locks & nesting:**
   - `read-only` is the fail-closed default.
   - `workspace-write` acquires an active-turn-only per-folder write lock so two writers never clobber the same directory (give parallel writers separate git worktrees).

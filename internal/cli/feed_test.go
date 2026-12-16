@@ -331,3 +331,37 @@ func TestResolvedTargetsPinTheWatchedTurn(t *testing.T) {
 func TestFeedFailedCommandWithEmptyTarget(t *testing.T) {
 	eq(t, newFeed().step(at(2), []provider.Activity{failed(act(provider.ActivityCommand, "Bash", "", 2))}, nil, false), "00:02 ran ✗")
 }
+
+func TestFeedAssistantMessages(t *testing.T) {
+	f := newFeed()
+	f.baseline(at(0), nil, nil)
+	// First read emits immediately (lastFold was zero); second read is buffered inside 15s.
+	eq(t, f.step(at(2), []provider.Activity{act(provider.ActivityRead, "Read", "a/x.go", 2)}, nil, false), "00:02 explored 1 file (a)")
+	eq(t, f.step(at(5), []provider.Activity{act(provider.ActivityRead, "Read", "b/y.go", 5)}, nil, false))
+	// Assistant message flushes pending fold first, then prints › <text>.
+	eq(t, f.step(at(10), []provider.Activity{act(provider.ActivityMessage, "", "Found the bug.", 10)}, nil, false),
+		"00:05 explored 1 file (b)",
+		"00:10 › Found the bug.",
+	)
+	// Heartbeat was reset at at(10): no heartbeat at 129s, heartbeat at 130s.
+	eq(t, f.step(at(129), nil, nil, false))
+	eq(t, f.step(at(130), nil, nil, false), "02:10 still running · 2 tool uses")
+
+	// Empty ActivityMessage.Target produces no output and does not increment toolUses or other count.
+	eq(t, f.step(at(131), []provider.Activity{act(provider.ActivityMessage, "", "", 131)}, nil, true))
+	done := runningTurn()
+	done.Status, done.DurationMs = store.StatusCompleted, 131000
+	if got := f.footer(done); got != "✓ completed in 2m11s · 2 tool uses" {
+		t.Fatalf("footer = %q", got)
+	}
+
+	// Multi-target prefix is prepended to › <text>, and baseline absorbs prior messages silently.
+	pf := newActivityFeed(runningTurn(), "Dev · agy m high", "[Dev] ")
+	prior := []provider.Activity{
+		act(provider.ActivityRead, "Read", "a.go", 1),
+		act(provider.ActivityMessage, "", "Earlier update.", 2),
+	}
+	eq(t, pf.baseline(at(10), prior, nil), "[Dev] resumed at 00:10 · 1 tool use so far")
+	eq(t, pf.step(at(15), []provider.Activity{act(provider.ActivityMessage, "", "Live update.", 15)}, nil, false),
+		"[Dev] 00:15 › Live update.")
+}

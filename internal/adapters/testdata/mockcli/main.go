@@ -393,6 +393,18 @@ func runAgy(args []string, sc wire.Scenario) int {
 			time.Sleep(time.Duration(sc.DelayMs) * time.Millisecond)
 		}
 	}
+	if sc.Final != "" {
+		emitJSON(map[string]any{
+			"event": "step_update",
+			"step_update": map[string]any{
+				"conversation_id": cid,
+				"step_index":      2,
+				"step_type":       "agent_response",
+				"state":           "DONE",
+				"text_delta":      sc.Final,
+			},
+		})
+	}
 	emitJSON(map[string]any{
 		"event": "result",
 		"result": map[string]any{
