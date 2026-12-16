@@ -1,66 +1,180 @@
+<div align="center">
+
 # dom
 
-**Use Claude, Gemini, and Codex models from whichever coding tool you're already in—powered by your existing local subscriptions.**
+**Bring every model family into the coding agent you're already using — powered by your existing local subscriptions.**
 
-Normally, starting a session in Claude Code or Antigravity locks you into that tool's own model family or subagent defaults. `dom` removes that lock-in so you can ask one model to consult, verify, debate, or hand off work to another provider's model across multiple turns without leaving your terminal, Desktop app, IDE, or Remote Control session—and without buying extra pay-per-token API keys.
+<img src="https://media.giphy.com/media/amg2hcfGDkKt4Q3DpF/giphy.gif" width="420" alt="Dominic Toretto — Family" />
 
-> **Status:** v1 specification finalized and tracked in [GitHub issues](#roadmap) (macOS and Linux in v1; clean OS seams kept for future Windows support).
+Named after Dom because your coding agent shouldn't be stuck with just one model **family**.<br />
+Let **Claude**, **Gemini (Antigravity)**, and **Codex** work together as one crew — right from your current session.
 
-```text
-Before dom:
-  Claude Code session ──▶ stuck on Claude models only
-  Antigravity session ──▶ subagents locked to the session's active Gemini model & effort
+**macOS & Linux** · **Single Go Binary** · **Zero Extra API Keys** · **No Repo Clutter**
 
-With dom:
-  Claude Code or Antigravity session
-    ├── same model & effort ──▶ stays native inside your harness
-    └── another provider or different model/effort ──▶ delegates via dom to Claude / Antigravity (agy) / Codex
-```
+</div>
 
 ---
 
-## What You Can Do With It
+## Why `dom`?
 
-### 1. Get a fast second opinion (ad-hoc, anywhere you code)
+Start a session in Claude Code and you're locked into Claude. Start one in Antigravity and subagents are locked to your active Gemini model and effort. Whenever you want a second opinion from another provider — or want to pair models with different strengths — you end up copy-pasting between terminals or paying for extra pay-per-token API keys.
 
-Open Claude Code on Opus (locally or via mobile/web Remote Control) and say:
-
-> *"Review this document and identify the checklist, then launch a Neon on medium to verify the checklist items."*
-
-```text
-You (Claude Code / Opus)
-  1. Opus reviews the document and extracts the checklist
-  2. Hands verification to Neon at medium effort (read-only)
-  3. Waits while Neon checks every item in your workspace
-  4. Reports Neon's findings right back inside your Claude Code session
-```
-
-### 2. Run a multi-model team across rounds (generic primitive for workflows)
-
-Structured multi-agent plugins can treat `dom` as a simple building block without baking workflow logic into `dom` itself:
-
-```text
-Workflow Manager (Claude Code / Sonnet)
-  ├── Architect      ──▶ Antigravity (Neon, medium effort)   [kept across revision rounds]
-  ├── Plan Council   ──▶ Codex (medium effort)               [independent model family]
-  └── Developer      ──▶ Native Claude subagent (Sonnet)     [stays native for Claude]
-```
-
----
-
-## What It Gives You Day-to-Day
-
-- **Your existing subscriptions:** Runs against your local `claude`, `agy`, and `codex` logins—no separate API-key setup.
-- **Model & effort control:** Ask naturally (like *"Neon on medium"*) via configurable aliases or pass any exact provider model ID directly.
-- **Real multi-turn conversations:** Continue talking with the same delegated model session across follow-up turns instead of starting cold every time.
-- **Works where you already code:** Supports Claude Code (CLI, Desktop Code tab, Remote Control) and Antigravity (CLI, Desktop/IDE, Remote Control)—with no extra UI or dashboard to manage.
-- **Safe by default:** Delegated sessions start `read-only` unless a task needs file edits, and two active write tasks never collide in the same folder.
-- **Smart native routing:** Stays native whenever your current tool already supports what you asked for, and uses `dom` only when crossing providers or changing model/effort:
+**`dom` removes that wall.** Stay in whichever coding tool you already have open (CLI, Desktop app, IDE, or Remote Control) and ask naturally for another model family to review, verify, debate, or take over a task — powered entirely by the local `claude`, `agy`, and `codex` logins you already have.
 
 | Where you start | Stays native | Routes through `dom` |
 |---|---|---|
-| **Claude Code** | Claude models | Antigravity (`agy`) & Codex (`codex`) |
-| **Antigravity** | Same Gemini model + effort as your active session | Different Gemini model/effort, Claude, or Codex |
+| **Claude Code** *(CLI, Desktop, Remote Control)* | Claude models | Antigravity (`agy`) & Codex (`codex`) |
+| **Antigravity** *(CLI, Desktop/IDE, Remote Control)* | Active Gemini model + effort | Different Gemini model/effort, Claude, or Codex |
+| **Codex** *(manual setup)* | Codex / OpenAI models | Claude & Antigravity (`agy`) |
+
+### What you get day-to-day
+
+- **Your existing subscriptions:** Runs your local `claude`, `agy`, and `codex` CLIs directly — no API keys, no proxies, no extra billing.
+- **Natural model & effort control:** Ask in plain English (*"ask Neon on medium"*, *"have Codex double-check this"*) using friendly aliases or exact provider model IDs.
+- **Real multi-turn conversations:** Keep talking to the same delegated session across follow-up rounds instead of starting cold every time.
+- **Zero extra UI:** Works right inside Claude Code and Antigravity — locally, in Desktop/IDE, or from your phone over Remote Control.
+- **Safe by default:** Delegated tasks start `read-only` unless file edits are needed, and per-folder write locks prevent parallel writers from colliding.
+- **Smart native routing:** Never gets in the way when your current tool can already handle the request natively.
+
+---
+
+## See It in Action
+
+### 1. Get a fast second opinion
+
+You're in Claude Code on Opus (at your desk or on Remote Control) and you say:
+
+> *"Review this design doc and extract the checklist, then launch Neon on medium to verify every item against the codebase."*
+
+```text
+You (Claude Code · Opus)
+  ├── 1. Opus reads the doc and pulls out the checklist
+  ├── 2. Delegates verification to Antigravity (Neon · medium · read-only) via dom
+  ├── 3. Waits in the background while Neon inspects the repo
+  └── 4. Reports Neon's findings right back inside your Claude Code session
+```
+
+### 2. Run a multi-model crew across rounds
+
+Multi-agent workflows can treat `dom` as a simple building block without baking workflow logic into `dom` itself:
+
+```text
+Orchestrator (Claude Code · Sonnet)
+  ├── Architect     ──▶ Antigravity (Neon · medium)     [reused across revision rounds]
+  ├── Plan Reviewer ──▶ Codex (medium)                  [independent model family]
+  └── Implementer   ──▶ Native Claude subagent (Sonnet) [stays native]
+```
+
+### 3. Watch live progress from your terminal
+
+Longer turns stream sanitized milestones (first file edits, test/build runs, failures, child turns) without dumping noisy tool output:
+
+```bash
+$ dom wait sess_01abc-1
+▶ architect · agy gemini-3-pro medium · turn sess_01abc-1
+  edited internal/engine/start.go
+  ran go test ./...
+  ✓ completed in 42s · 8 tools · 1 file edited · tests passed
+```
+
+---
+
+## Quick Start
+
+### Prerequisites
+
+- **macOS or Linux** *(clean OS seams are kept for future Windows support)*
+- **Go 1.27+** to build from source
+- At least one signed-in local coding CLI: `claude`, `agy`, or `codex`
+
+### 1. Build and place the binary
+
+Put `dom` in a stable location (like `~/.local/bin/dom`). `dom install` records its absolute path so Desktop and IDE apps—which start with a minimal `PATH`—can always find it.
+
+```bash
+git clone https://github.com/kshitijskumar/Dom.git
+cd Dom
+go build -o ~/.local/bin/dom ./cmd/dom
+```
+
+*(Make sure `~/.local/bin` is on your `PATH`.)*
+
+### 2. Wire `dom` into your coding tools
+
+```bash
+dom install
+```
+
+This auto-detects Claude Code and Antigravity, registers the `dom mcp` server through their own CLIs, installs the `dom-routing` skill for each, and creates a commented starter `~/.config/dom/config.toml` (without overwriting an existing one).
+
+> Want to preview first? Run `dom install --dry-run`. Target a single harness with `--claude` or `--agy`.
+
+### 3. Check your setup
+
+```bash
+dom doctor
+```
+
+`dom doctor` verifies the binary, config, data directories, harness registrations, routing skills, and each provider CLI's install & sign-in status.
+
+### 4. Try it out
+
+Open Claude Code or Antigravity and try a prompt:
+
+- *"Ask Codex to review my latest diff for edge cases."*
+- *"Launch Neon on medium to verify the API contract in `internal/mcpserver`."*
+- *"Ask Claude Sonnet to suggest a simpler structure for this package."*
+
+---
+
+## Configuration & Aliases
+
+`dom` works out of the box with zero configuration. To customize defaults or define friendly model aliases, edit `~/.config/dom/config.toml`:
+
+```toml
+# Effort when a request doesn't specify one: low, medium, high, or max
+default_effort = "medium"
+
+# Wait before returning a running handle (seconds)
+default_wait_seconds = 25
+
+# Hard limit per turn (seconds)
+default_timeout_seconds = 900
+
+# Max dom-in-dom nesting depth
+max_depth = 3
+
+# Retention window for idle sessions (days)
+retention_days = 30
+
+# Friendly model aliases — e.g. "ask neon on medium"
+[aliases.neon]
+provider = "agy"
+model = "gemini-3-pro"
+effort = "medium"
+
+# Optional: pin a specific CLI binary instead of searching PATH
+# [providers.claude]
+# binary = "/path/to/claude"
+```
+
+---
+
+## CLI Reference
+
+`dom` is a single binary that serves both as the MCP server (`dom mcp`, started by your harness) and as an ops CLI for humans:
+
+| Command | What it does |
+|---|---|
+| `dom install [--claude] [--agy] [--dry-run]` | Register `dom mcp` and install routing skills for detected harnesses |
+| `dom uninstall [--claude] [--agy] [--dry-run] [--purge]` | Remove registrations & skills (`--purge` also deletes session data; keeps `config.toml`) |
+| `dom doctor [--json]` | Check binary, config, harness registrations, and provider CLI logins |
+| `dom sessions [--cwd DIR] [--status S] [--provider P] [--json]` | List delegated sessions |
+| `dom logs <session-id> [--turn N] [--offset B --max-bytes B] [--raw]` | Read clean turn output (or `--raw` CLI output) with optional slicing |
+| `dom wait [--all \| --any] [--timeout D] [--json] <id>...` | Block until one or more sessions/turns finish, with a live activity feed |
+| `dom cancel <session-id\|turn-id> [--no-cascade]` | Stop a running turn (and its child turns by default) |
+| `dom prune [--older-than D \| --session ID] [--dry-run]` | Clean up old or specific idle sessions |
+| `dom version` | Print the installed version |
 
 ---
 
@@ -68,64 +182,42 @@ Workflow Manager (Claude Code / Sonnet)
 
 ```mermaid
 flowchart LR
-    H["Initiating Harness (Claude Code / Antigravity)"] --> R["Global Routing Skill"]
+    H["Harness (Claude Code / Antigravity)"] --> R["Global Routing Skill"]
     R -->|"Native match"| N["Native Subagent"]
-    R -->|"Cross-provider or custom model/effort"| M["dom mcp (stdio MCP Server)"]
+    R -->|"Cross-provider or custom model/effort"| M["dom mcp (stdio MCP)"]
     M --> W["Detached Turn Runner"]
     W --> C["claude / agy / codex"]
-    W --> S["User Store (~/.local/share/dom/)"]
+    W --> S["Local Store (~/.local/share/dom/)"]
 ```
 
-- **Single Go binary + global skills:** One static binary exposes both the local stdio MCP server (`start_session`, `continue_session`, `wait_turn`, `cancel_turn`, `list_sessions`, `get_session` with byte-offset pagination for large outputs) and the human ops CLI (`dom install`, `dom doctor`, `dom sessions`, `dom logs`, `dom wait`, `dom cancel`, `dom prune`).
-- **Resilient async execution & wake-up:** Each turn runs in a detached subprocess so long-running turns survive client restarts and Remote Control reconnects with zero always-on daemon. Fast turns return in one call; for longer turns, interactive Claude Code and Antigravity sessions can launch `dom wait` as a background shell task so the harness is expected to wake the calling model when the turn finishes (see [wake-up matrix](#wake-up-across-surfaces)), while non-interactive surfaces fall back to `wait_turn` polling.
-- **Permissions & multi-layer nesting:** Supports `read-only` (fail-closed default), `workspace-write` (guarded by an active-turn-only per-folder write lock; callers pass worktrees for parallel writers), and config-gated `full-access`. Supports nested workflows up to 3 hops (`max_depth = 3`) with explicit child permission ceilings so read-only orchestrators can launch writable workers while leaf reviewers stay boxed in.
-- **Zero repo clutter & strict compliance:** Configuration lives in `~/.config/dom/config.toml` (with zero-config defaults) and session transcripts live in `~/.local/share/dom/` (30-day TTL)—nothing is written to your repositories. Invokes only **unmodified official local CLI binaries**, never reading or exporting OAuth tokens or proxying APIs.
-- **v1 boundaries:** Claude Code and Antigravity are v1 callers (Codex-as-caller plugs in post-v1 via config only); macOS and Linux are verified in v1; no custom UI, non-coding chat tabs, or workflow-specific coupling.
+- **Single binary, shared store:** One static Go binary runs both the local stdio MCP server (`start_session`, `continue_session`, `wait_turn`, `cancel_turn`, `list_sessions`, `get_session` with byte-offset pagination) and the human CLI against the same local store.
+- **Detached turns, zero daemon:** Every turn executes in its own detached subprocess. Long-running work survives client restarts and Remote Control disconnects without running an always-on background daemon.
+- **Hybrid async & background wake-up:** Fast turns finish and return in a single MCP call. For longer turns, `dom` returns a running handle (`session_id`, `turn_id`, `identity`); interactive Claude Code and Antigravity sessions can background `dom wait <turn_id>` so the harness wakes the calling model when the turn finishes, while non-interactive surfaces (`claude -p`, `agy -p`, Codex) poll `wait_turn`.
+- **Live activity feed:** The runner records sanitized milestones (tool names, relative paths, short command prefixes — never file contents or raw output) to `activity.jsonl`, powering `dom wait`'s live progress feed and summary footer.
+- **Permissions, write locks & nesting:**
+  - `read-only` is the fail-closed default.
+  - `workspace-write` acquires an active-turn-only per-folder write lock so two writers never clobber the same directory (give parallel writers separate git worktrees).
+  - `full-access` is disabled unless explicitly enabled via `allow_full_access = true`.
+  - Nested delegation works up to `max_depth = 3` with explicit `max_child_permission` ceilings, so a read-only orchestrator can spawn writable workers while keeping leaf reviewers boxed in.
+- **Clean boundaries & strict compliance:** Config lives in `~/.config/dom/config.toml` and session transcripts in `~/.local/share/dom/` (30-day TTL) — nothing is ever written into your repositories. `dom` invokes only **unmodified official local CLI binaries** and never reads OAuth tokens or proxies provider APIs.
 
-## Install & operate
+<details>
+<summary><strong>Where <code>dom install</code> puts files</strong></summary>
 
-`dom` is one binary. Put it somewhere stable (the path is recorded in the harness configs), then:
+`dom install` never hand-edits harness config files — it registers itself using each tool's own CLI (`claude mcp add-json --scope user` and `agy mcp add`):
 
-```text
-dom install   [--claude] [--agy] [--dry-run]
-dom uninstall [--claude] [--agy] [--dry-run] [--purge]
-dom doctor    [--json]
-dom sessions  [--cwd DIR] [--status S] [--provider P] [--json]
-dom logs      <session-id> [--turn N] [--offset B --max-bytes B] [--raw]
-dom wait      [--all | --any] [--timeout D] [--json] <session-id|turn-id>...
-dom cancel    <session-id|turn-id> [--no-cascade]
-dom prune     [--older-than D | --session ID] [--dry-run]
-dom version
-```
+- **Claude Code skill:** `~/.claude/skills/dom-routing` (`$CLAUDE_CONFIG_DIR` is honored when set)
+- **Antigravity skill:** `~/.gemini/config/skills/dom-routing`
+- **Antigravity MCP config:** `~/.gemini/config/mcp_config.json` (managed via `agy mcp add`)
+- **`dom` config:** `~/.config/dom/config.toml`
+- **`dom` session store:** `~/.local/share/dom/`
 
-- **install** registers `dom mcp` with Claude Code (`claude mcp add-json --scope user`) and Antigravity (`agy mcp add`) and installs one routing skill (`dom-routing`) for each. It writes the **absolute** path of the running `dom`, because Desktop and IDE apps start with a minimal `PATH`. Without `--claude` / `--agy` it acts on the harnesses it detects and reports the others as skipped. Re-running is safe: unchanged steps are reported as such. It also creates a fully commented `~/.config/dom/config.toml` if none exists and never overwrites an existing one. `--dry-run` shows the exact commands and paths and changes nothing.
-- **Requirements:** install needs the `claude` / `agy` CLI on the machine, because dom registers itself through those CLIs and never edits their config files. `[providers.<name>] binary` in `config.toml` also selects which `claude` / `agy` install runs.
-- **Where things go:** Claude Code skills in `~/.claude/skills/dom-routing` (`$CLAUDE_CONFIG_DIR` is honoured when set); Antigravity skills in `~/.gemini/config/skills/dom-routing`; Antigravity MCP in `~/.gemini/config/mcp_config.json`.
-- **uninstall** removes only the `dom` MCP entries and the `dom-routing` skill directories. `--purge` also removes the data directory; it refuses while any turn is running (run `dom cancel` first, and stop running turns before purging) and never removes `config.toml`.
-- **doctor** checks the binary, config, directories, each detected harness (registration and skill) and each provider CLI (installed, signed in). A missing or signed-out provider is a warning; a broken config, an unusable directory or a missing or broken registration for a detected harness is a failure (exit 1).
-- **sessions / logs / wait / cancel / prune** work on the same store the MCP server uses. `logs` prints every turn's full clean output (or `--raw` for the CLI's raw log); `--offset` / `--max-bytes` read one slice of one turn. `wait` blocks until all given sessions/turns finish (or the first finishes with `--any`) and prints a live activity feed (a `▶ <identity> · turn <id>` header, one line per milestone such as a first edit to a file, a test or build run, a failure, a subagent or child turn, folded summaries of routine reads and commands at most every 15 seconds, and a `still running` line after two quiet minutes), then a footer with status, duration, tool uses, files edited and test result, followed by the capped output (with `--json` for structured output, which has no live lines but adds `label` and `identity`, and `--timeout` to bound waiting). The feed is built from `activity.jsonl` in the turn directory: tool names, paths relative to the turn's cwd (the file name only when outside it) and short command prefixes, never tool output or file contents; if a target is pruned mid-wait, `dom wait` fails fast with exit 1 while other finished sessions remain readable via `dom logs` / `get_session`. `prune` never removes a session with a running turn.
+</details>
 
-### Wake-up across surfaces
+<details>
+<summary><strong>Using <code>dom</code> from Codex (manual setup)</strong></summary>
 
-`dom` never sends MCP completion notifications. Instead, interactive harnesses are expected to wake the calling model when a background `dom wait` shell task exits (unverified in live sessions; see matrix below).
-
-Every turn response carries an `identity` (`<label> · <provider> <model> <effort>`, or the same with the first 40 characters of the prompt when the session has no label). In Claude Code the caller is told to pass it as the background task's description (the `Bash` `description`), so the collapsed task row shows who is working (unverified in live sessions). Antigravity `run_command` has no description field, so there the first line of `dom wait` output names the turn.
-
-| Surface | Background `dom wait` wakes caller? | Guidance |
-|---|---|---|
-| Claude Code CLI | Unverified (expected Yes via `Bash` `run_in_background: true`) | Launch `<dom> wait` in background and end turn |
-| Claude Code Desktop (Code tab) | Unverified (expected Yes via `Bash` `run_in_background: true`) | Launch `<dom> wait` in background and end turn |
-| Claude Code Remote Control | Unverified (expected Yes via `Bash` `run_in_background: true`) | Launch `<dom> wait` in background and end turn |
-| Antigravity CLI | Unverified (expected Yes via `run_command` backgrounding) | Launch `<dom> wait` in background and end turn |
-| Antigravity Desktop / IDE | Unverified (expected Yes via `run_command` backgrounding) | Launch `<dom> wait` in background and end turn |
-| Antigravity Remote Control | Unverified (expected Yes via `run_command` backgrounding) | Launch `<dom> wait` in background and end turn |
-| Print modes (`claude -p`, `agy -p`), Codex, shell-restricted | No | Keep polling `wait_turn` until terminal |
-
-**Mechanisms considered:** `dom wait` as a harness background shell task was chosen because both harnesses are expected to wake the model when a backgrounded shell command exits (unverified; see matrix) and require no harness config-file edits. `Stop` hooks were rejected because a `Stop` hook blocks the model from ending its turn while delegated turns run rather than letting the caller end its turn and waking it later (and neither `claude` nor `agy` provides a dedicated hook install subcommand without bundling a plugin). MCP notifications / resource subscriptions were rejected because they are passive over stdio and do not start a new model turn. Orphan-stopping options (owner lease and cancel-on-disconnect) were deferred so detached turns continue to outlive caller disconnects and restarts by default.
-
-## Using dom from Codex (post-v1, manual)
-
-Codex is a target in v1, not an installed caller. To call dom from Codex, add to `~/.codex/config.toml`:
+Codex is a built-in target in v1 and can also call `dom` with a small manual config. Add the following to `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.dom]
@@ -134,37 +226,18 @@ args = ["mcp"]
 env_vars = ["DOM_DEPTH", "DOM_PARENT_SESSION_ID", "DOM_MAX_CHILD_PERMISSION"]
 ```
 
-`env_vars` forwards dom's nesting variables so depth and permission ceilings survive a Codex hop. Then add routing rules to Codex's global instructions: keep Codex / OpenAI work native, and route Claude and Gemini / Antigravity work through the `dom` tools (the routing skills dom installs for Claude Code and Antigravity have the same calling guidance). Use `read-only` by default, always pass the absolute workspace path as `cwd`, page truncated output with `get_session` `offset` / `max_bytes`, and reuse `continue_session` with the stored `session_id` for follow-ups. Also add the no-wake-up rule: dom never notifies Codex when a turn finishes and nothing wakes it later, so it must keep calling `wait_turn` until the status is `completed`, `failed`, `timed_out` or `cancelled` before it ends its turn, or else hand back listing the running `session_id` / `turn_id` and how to collect them (`wait_turn`, or `dom logs <session-id>` in a terminal).
+`env_vars` preserves `dom`'s nesting depth and permission ceilings across a Codex hop. Then add routing guidance to your Codex global instructions: keep Codex/OpenAI work native, route Claude and Gemini/Antigravity requests through `dom` (`read-only` by default, absolute `cwd`, reuse `continue_session` for follow-ups, page truncated outputs with `get_session`), and keep polling `wait_turn` until a terminal status (`completed`, `failed`, `timed_out`, `cancelled`) since nothing wakes Codex automatically after its turn ends.
 
-## v1 acceptance checklist (manual)
+</details>
 
-Automated tests cover the CLI surfaces with mock CLIs, and `go test -tags live ./internal/cli -run Live` smoke-tests install, doctor and uninstall against the real `claude` and `agy` in an isolated `HOME`. The surfaces below need a signed-in session and a person. For each row, run `dom install`, start the surface, send the prompt, and verify the result and that the routing skill is offered.
+---
 
-| Surface | Prompt | Verify |
-|---|---|---|
-| Claude Code CLI | "Launch a Neon on medium to review README.md" | `dom` tool is called with the agy alias at medium, read-only; result returned; `dom sessions` lists it |
-| Claude Code CLI | "Ask Codex to review README.md" | the turn runs on Codex |
-| Claude Code, `CLAUDE_CONFIG_DIR` set | same as above | skill and MCP entry come from `$CLAUDE_CONFIG_DIR` and are loaded |
-| Claude Code Desktop, Code tab | same as the first row | dom tools are available and the skill is offered |
-| Claude Code Remote Control | same as the first row | same result from a phone or browser |
-| Antigravity CLI | "Use a different Gemini model on high to review README.md" | routed through `dom`, not a native subagent |
-| Antigravity CLI | "Ask Claude Sonnet to review README.md" | the turn runs on Claude |
-| Antigravity Desktop / IDE | same as the previous rows | dom tools are available and the skill is offered |
-| Antigravity Remote Control | same as the previous rows | same result remotely |
-| Any harness | a prompt that delegates to a child that delegates again (3 layers) | depth is enforced at `max_depth` and ceilings hold |
-| Any harness | two `workspace-write` turns in one folder | the second is rejected as write-locked; a worktree works |
-| Claude Code CLI | ask for a long delegated turn started with `wait_seconds: 0`, and fan out 2+ turns | the model launches background `dom wait <turn_id>` (and `<id1> <id2>` / `--any` for fan-out) using the absolute `dom` path, ends its turn, and wakes automatically to read every result |
-| Claude Code Desktop, Code tab | same as above | same background `dom wait` wake-up and fan-out collection in Desktop Code tab |
-| Claude Code Remote Control | same as above | same background `dom wait` wake-up and fan-out collection from Remote Control |
-| Antigravity CLI | same as above | the model launches background `dom wait <turn_id>` (and fan-out) via `run_command`, ends its turn, and wakes automatically to read every result |
-| Antigravity Desktop / IDE | same as above | same background `dom wait` wake-up and fan-out collection in Desktop / IDE |
-| Antigravity Remote Control | same as above | same background `dom wait` wake-up and fan-out collection from Remote Control |
-| Print mode (`claude -p` / `agy -p`) | ask for a long delegated turn started with `wait_seconds: 0` | the model falls back to `wait_turn` polling until the turn finishes, or ends its turn listing the running `session_id` / `turn_id` |
-| Any harness | start a long turn, disconnect and reconnect | the turn survives; `dom logs <session-id>` and `wait_turn` show it |
+## Development
 
-## Roadmap
+```bash
+# Run unit and integration tests (uses mock CLIs)
+go test ./...
 
-1. [#1 — Core engine, configuration, persistent session store, locks, and detached turn runner](https://github.com/kshitijskumar/Dom/issues/1)
-2. [#2 — Provider CLI adapters for Claude Code, Antigravity, and Codex](https://github.com/kshitijskumar/Dom/issues/2) *(depends on #1)*
-3. [#3 — Local stdio MCP server with hybrid async execution and paginated output](https://github.com/kshitijskumar/Dom/issues/3) *(depends on #1, #2)*
-4. [#4 — Ops CLI (install, doctor, session management) and global per-harness routing skills](https://github.com/kshitijskumar/Dom/issues/4) *(depends on #2, #3)*
+# Live smoke test against real local claude & agy CLIs in an isolated HOME
+go test -tags live ./internal/cli -run Live
+```
