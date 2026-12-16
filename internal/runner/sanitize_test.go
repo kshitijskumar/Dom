@@ -132,6 +132,12 @@ func TestSanitizeMessage(t *testing.T) {
 			wantOK: true,
 		},
 		{
+			name:   "indented 4 spaces not treated as fence",
+			in:     "    ```\n    code\nprose after",
+			want:   "``` code prose after",
+			wantOK: true,
+		},
+		{
 			name:   "blank",
 			in:     "",
 			wantOK: false,

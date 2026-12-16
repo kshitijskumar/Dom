@@ -48,16 +48,19 @@ func sanitizeMessage(s string) string {
 			i++
 			continue
 		}
-		if fenceChar, count := leadingFence(trimmed); count >= 3 {
-			i++
-			for i < len(lines) {
-				closeLine := strings.TrimSpace(strings.TrimSuffix(lines[i], "\r"))
+		if leadingSpaces(lines[i]) <= 3 {
+			if fenceChar, count := leadingFence(trimmed); count >= 3 {
 				i++
-				if isClosingFence(closeLine, fenceChar, count) {
-					break
+				for i < len(lines) {
+					closeLine := strings.TrimSpace(strings.TrimSuffix(lines[i], "\r"))
+					closeIndent := leadingSpaces(lines[i])
+					i++
+					if closeIndent <= 3 && isClosingFence(closeLine, fenceChar, count) {
+						break
+					}
 				}
+				continue
 			}
-			continue
 		}
 		break
 	}
@@ -75,6 +78,14 @@ func sanitizeMessage(s string) string {
 		return strings.TrimRight(string(r[:maxMessageRunes-1]), " ") + "…"
 	}
 	return text
+}
+
+func leadingSpaces(line string) int {
+	n := 0
+	for n < len(line) && line[n] == ' ' {
+		n++
+	}
+	return n
 }
 
 func leadingFence(trimmed string) (byte, int) {
