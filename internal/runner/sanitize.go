@@ -89,9 +89,6 @@ func leadingSpaces(line string) int {
 }
 
 func leadingFence(trimmed string) (byte, int) {
-	if trimmed == "" {
-		return 0, 0
-	}
 	ch := trimmed[0]
 	if ch != '`' && ch != '~' {
 		return 0, 0
