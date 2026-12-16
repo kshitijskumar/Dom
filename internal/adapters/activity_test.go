@@ -105,7 +105,10 @@ func TestClaudeActivityEdgeCases(t *testing.T) {
 		`{"type":"assistant","message":{"content":[{"type":"text","text":"working"}]}}`,
 		`{"type":"result","subtype":"success","result":"done","session_id":"s1"}`,
 	)
-	want := []provider.Activity{{Kind: provider.ActivityRead, Tool: "Read"}}
+	want := []provider.Activity{
+		{Kind: provider.ActivityRead, Tool: "Read"},
+		{Kind: provider.ActivityMessage, Target: "working"},
+	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("activity = %+v\nwant %+v", got, want)
 	}
@@ -195,6 +198,88 @@ func TestCodexActivity(t *testing.T) {
 		{Kind: provider.ActivityTool, Tool: "web_search"},
 		{Kind: provider.ActivityTool, Tool: "web_search", Failed: true},
 		{Kind: provider.ActivityTool, Tool: "dom/start_session", Failed: true},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("activity = %+v\nwant %+v", got, want)
+	}
+}
+
+func TestClaudeActivityMessages(t *testing.T) {
+	got := drainAll(t, NewClaude().NewParser(),
+		// Top-level assistant with omitted parent_tool_use_id and multiple text blocks.
+		`{"type":"assistant","message":{"content":[{"type":"text","text":"First part. "},{"type":"text","text":"Second part."}]}}`,
+		// Top-level assistant with explicit null parent_tool_use_id, text + Agent tool_use: message precedes subagent.
+		`{"type":"assistant","parent_tool_use_id":null,"message":{"content":[{"type":"text","text":"Launching reviewer."},{"type":"tool_use","id":"ag1","name":"Agent","input":{"description":"Review"}}]}}`,
+		// Subagent-nested assistant text must be ignored.
+		`{"type":"assistant","parent_tool_use_id":"ag1","message":{"content":[{"type":"text","text":"Nested chatter"}]}}`,
+		// Whitespace-only text block must be ignored.
+		`{"type":"assistant","parent_tool_use_id":null,"message":{"content":[{"type":"text","text":"   \n\t  "}]}}`,
+	)
+	want := []provider.Activity{
+		{Kind: provider.ActivityMessage, Target: "First part. Second part."},
+		{Kind: provider.ActivityMessage, Target: "Launching reviewer."},
+		{Kind: provider.ActivitySubagent, Tool: "Agent", Target: "Review"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("activity = %+v\nwant %+v", got, want)
+	}
+}
+
+func TestAgyActivityMessages(t *testing.T) {
+	p := NewAgy().NewParser()
+	// ACTIVE deltas do not emit before DONE.
+	p.Feed([]byte(agyStep("agent_response", "", "ACTIVE", 1, `,"text_delta":"Checking "`)))
+	p.Feed([]byte(agyStep("agent_response", "", "ACTIVE", 1, `,"text_delta":"ans"`)))
+	if got := p.(provider.ActivitySource).DrainActivity(); len(got) != 0 {
+		t.Fatalf("emitted mid-stream: %+v", got)
+	}
+	// DONE with trailing text_delta flushes full concatenated message once; duplicate DONE is ignored.
+	p.Feed([]byte(agyStep("agent_response", "", "DONE", 1, `,"text_delta":"wers.\n"`)))
+	p.Feed([]byte(agyStep("agent_response", "", "DONE", 1, "")))
+	// Text-free DONE step emits nothing.
+	p.Feed([]byte(agyStep("agent_response", "", "DONE", 2, "")))
+	// Step without explicit DONE flushes on transition to system_message.
+	p.Feed([]byte(agyStep("agent_response", "", "ACTIVE", 3, `,"text_delta":"Waiting on subagent"`)))
+	p.Feed([]byte(agyStep("system_message", "", "DONE", 4, "")))
+	// Whitespace-only step emits nothing.
+	p.Feed([]byte(agyStep("agent_response", "", "DONE", 5, `,"text_delta":"  \n "`)))
+	// Errored step is discarded.
+	p.Feed([]byte(agyStep("agent_response", "", "ACTIVE", 6, `,"text_delta":"broken"`)))
+	p.Feed([]byte(agyStep("agent_response", "", "ERROR", 6, "")))
+	// Step flushed on non-error result without explicit DONE.
+	p.Feed([]byte(agyStep("agent_response", "", "ACTIVE", 7, `,"text_delta":"All done."`)))
+	p.Feed([]byte(`{"event":"result","result":{"conversation_id":"c","status":"SUCCESS","response":"concat"}}`))
+
+	got := p.(provider.ActivitySource).DrainActivity()
+	want := []provider.Activity{
+		{Kind: provider.ActivityMessage, Target: "Checking answers.\n"},
+		{Kind: provider.ActivityMessage, Target: "Waiting on subagent"},
+		{Kind: provider.ActivityMessage, Target: "All done."},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("activity = %+v\nwant %+v", got, want)
+	}
+
+	// result with status == ERROR discards pending text.
+	pErr := NewAgy().NewParser()
+	pErr.Feed([]byte(agyStep("agent_response", "", "ACTIVE", 1, `,"text_delta":"partial"`)))
+	pErr.Feed([]byte(`{"event":"result","result":{"conversation_id":"c","status":"ERROR","error":"boom"}}`))
+	if got := pErr.(provider.ActivitySource).DrainActivity(); len(got) != 0 {
+		t.Fatalf("error result emitted activity: %+v", got)
+	}
+}
+
+func TestCodexActivityMessages(t *testing.T) {
+	got := drainAll(t, NewCodex().NewParser(),
+		`{"type":"item.updated","item":{"type":"agent_message","text":"partial delta"}}`,
+		`{"type":"item.completed","item":{"type":"reasoning","text":"internal thought"}}`,
+		`{"type":"item.completed","item":{"type":"agent_message","text":"   \n  "}}`,
+		`{"type":"item.completed","item":{"type":"agent_message","text":"First update"}}`,
+		`{"type":"item.completed","item":{"type":"message","content":[{"type":"output_text","text":"Second "},{"type":"output_text","text":"update"}]}}`,
+	)
+	want := []provider.Activity{
+		{Kind: provider.ActivityMessage, Target: "First update"},
+		{Kind: provider.ActivityMessage, Target: "Second update"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("activity = %+v\nwant %+v", got, want)

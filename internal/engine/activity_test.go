@@ -32,6 +32,9 @@ func TestRunnerWritesSanitizedActivity(t *testing.T) {
 		activityLine(t, provider.Activity{Kind: provider.ActivityCommand, Tool: "Bash", Target: "cd x && go test ./... -run Foo", Failed: true}),
 		activityLine(t, provider.Activity{Kind: provider.ActivityTool, Tool: "WebSearch", Target: "secret"}),
 		activityLine(t, provider.Activity{Kind: provider.ActivityEdit, Tool: "Edit", Target: "/etc/hosts"}),
+		activityLine(t, provider.Activity{Kind: provider.ActivityMessage, Target: "```go\nfunc f() {}\n```\nChecking [ledger.md](file:///abs/ledger.md)\nnow."}),
+		activityLine(t, provider.Activity{Kind: provider.ActivityMessage, Target: "   \n  "}),
+		activityLine(t, provider.Activity{Kind: provider.ActivityMessage, Target: "```sh\necho hi\n```"}),
 	}, Final: "ok"})
 	w := wait(t, e.Engine, r.Session.ID, r.Turn.TurnID)
 	if w.Turn.Status != store.StatusCompleted {
@@ -46,6 +49,7 @@ func TestRunnerWritesSanitizedActivity(t *testing.T) {
 		{Kind: provider.ActivityCommand, Tool: "Bash", Target: "go test ./...", Failed: true},
 		{Kind: provider.ActivityTool, Tool: "WebSearch"},
 		{Kind: provider.ActivityEdit, Tool: "Edit", Target: "hosts"},
+		{Kind: provider.ActivityMessage, Target: "Checking ledger.md now."},
 	}
 	if len(acts) != len(want) {
 		t.Fatalf("activity = %+v", acts)

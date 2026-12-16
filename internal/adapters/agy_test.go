@@ -460,8 +460,15 @@ func TestAgyParserAndClassify(t *testing.T) {
 	p.Feed([]byte(`{"event":"result","result":{"conversation_id":"conv-1","status":"COMPLETED","response":"Final answer","usage":{"input_tokens":80,"output_tokens":20}}}`))
 
 	res := p.Result()
-	if res.ProviderSessionID != "conv-1" || res.FinalMessage != "Final answer" || res.ErrorDetail != "" {
+	if res.ProviderSessionID != "conv-1" || res.FinalMessage != "Hello world" || res.ErrorDetail != "" {
 		t.Fatalf("unexpected result: %+v", res)
+	}
+	// When no agent_response step was streamed, FinalMessage falls back to result.response.
+	pFallback := a.NewParser()
+	pFallback.Feed([]byte(`{"event":"init","conversation_id":"conv-fb"}`))
+	pFallback.Feed([]byte(`{"event":"result","result":{"conversation_id":"conv-fb","status":"COMPLETED","response":"Final answer"}}`))
+	if fbRes := pFallback.Result(); fbRes.FinalMessage != "Final answer" || fbRes.ProviderSessionID != "conv-fb" {
+		t.Fatalf("unexpected fallback result: %+v", fbRes)
 	}
 	if res.Stats == nil || res.Stats.InputTokens != 80 || res.Stats.OutputTokens != 20 {
 		t.Fatalf("unexpected stats: %+v", res.Stats)
@@ -510,5 +517,67 @@ func TestAgyParserAndClassify(t *testing.T) {
 	}
 	if got := a.ClassifyFailure(1, []byte("other error"), provider.Result{}); got != errs.ReasonCLIError {
 		t.Errorf("cli error: got %q", got)
+	}
+}
+
+func TestAgyParserMultiStepAndEdgeCases(t *testing.T) {
+	a := NewAgy()
+
+	// Multi-step turn with system_message, tool, text-free DONE, and trailing-delta DONE.
+	p := a.NewParser()
+	lines := []string{
+		`{"event":"init","conversation_id":"conv-m"}`,
+		`{"event":"step_update","step_update":{"conversation_id":"conv-m","step_index":1,"step_type":"agent_response","state":"ACTIVE","text_delta":"First update"}}`,
+		`{"event":"step_update","step_update":{"conversation_id":"conv-m","step_index":1,"step_type":"agent_response","state":"DONE","text_delta":"."}}`,
+		`{"event":"step_update","step_update":{"conversation_id":"conv-m","step_index":2,"step_type":"system_message","state":"DONE"}}`,
+		`{"event":"step_update","step_update":{"conversation_id":"conv-m","step_index":3,"step_type":"tool","tool_name":"read_file","state":"DONE"}}`,
+		`{"event":"step_update","step_update":{"conversation_id":"conv-m","step_index":4,"step_type":"agent_response","state":"DONE"}}`,
+		`{"event":"step_update","step_update":{"conversation_id":"conv-m","step_index":5,"step_type":"agent_response","state":"ACTIVE","text_delta":"Second update."}}`,
+		`{"event":"step_update","step_update":{"conversation_id":"conv-m","step_index":6,"step_type":"system_message","state":"DONE"}}`,
+		`{"event":"step_update","step_update":{"conversation_id":"conv-m","step_index":7,"step_type":"agent_response","state":"ACTIVE","text_delta":"Final report"}}`,
+		`{"event":"step_update","step_update":{"conversation_id":"conv-m","step_index":7,"step_type":"agent_response","state":"DONE","text_delta":"\n"}}`,
+		`{"event":"result","result":{"conversation_id":"conv-m","status":"SUCCESS","response":"First update.Second update.Final report\n"}}`,
+	}
+	for _, l := range lines {
+		p.Feed([]byte(l))
+	}
+	res := p.Result()
+	if res.FinalMessage != "Final report\n" {
+		t.Fatalf("FinalMessage = %q, want %q", res.FinalMessage, "Final report\n")
+	}
+	var msgs []string
+	for _, act := range p.(provider.ActivitySource).DrainActivity() {
+		if act.Kind == provider.ActivityMessage {
+			msgs = append(msgs, act.Target)
+		}
+	}
+	if len(msgs) != 3 || msgs[0] != "First update." || msgs[1] != "Second update." || msgs[2] != "Final report\n" {
+		t.Fatalf("messages = %+v", msgs)
+	}
+
+	// Early exit after completed message + text-free DONE step preserves completed message.
+	pEarly := a.NewParser()
+	pEarly.Feed([]byte(`{"event":"step_update","step_update":{"conversation_id":"c","step_index":1,"step_type":"agent_response","state":"DONE","text_delta":"Completed step"}}`))
+	pEarly.Feed([]byte(`{"event":"step_update","step_update":{"conversation_id":"c","step_index":2,"step_type":"agent_response","state":"DONE"}}`))
+	if got := pEarly.Result().FinalMessage; got != "Completed step" {
+		t.Fatalf("early FinalMessage = %q, want %q", got, "Completed step")
+	}
+
+	// agent_response state == ERROR followed by non-error result discards errored step.
+	pStepErr := a.NewParser()
+	pStepErr.Feed([]byte(`{"event":"step_update","step_update":{"conversation_id":"c","step_index":1,"step_type":"agent_response","state":"DONE","text_delta":"Good step"}}`))
+	pStepErr.Feed([]byte(`{"event":"step_update","step_update":{"conversation_id":"c","step_index":2,"step_type":"agent_response","state":"ACTIVE","text_delta":"Bad step"}}`))
+	pStepErr.Feed([]byte(`{"event":"step_update","step_update":{"conversation_id":"c","step_index":2,"step_type":"agent_response","state":"ERROR"}}`))
+	pStepErr.Feed([]byte(`{"event":"result","result":{"conversation_id":"c","status":"SUCCESS","response":"Good stepBad step"}}`))
+	if got := pStepErr.Result().FinalMessage; got != "Good step" {
+		t.Fatalf("step error FinalMessage = %q, want %q", got, "Good step")
+	}
+
+	// Whitespace-only agent_response does not clobber fallback to result.response.
+	pBlank := a.NewParser()
+	pBlank.Feed([]byte(`{"event":"step_update","step_update":{"conversation_id":"c","step_index":1,"step_type":"agent_response","state":"DONE","text_delta":"  \n "}}`))
+	pBlank.Feed([]byte(`{"event":"result","result":{"conversation_id":"c","status":"SUCCESS","response":"Fallback"}}`))
+	if got := pBlank.Result().FinalMessage; got != "Fallback" {
+		t.Fatalf("blank step FinalMessage = %q, want %q", got, "Fallback")
 	}
 }

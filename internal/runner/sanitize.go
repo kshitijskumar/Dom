@@ -2,16 +2,23 @@ package runner
 
 import (
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/kshitijskumar/dom/internal/provider"
 )
 
-const maxTargetRunes = 40
+const (
+	maxTargetRunes  = 40
+	maxMessageRunes = 140
+)
+
+var mdLinkRe = regexp.MustCompile(`\[([^\[\]]+)\]\(([^)\s]+)\)`)
 
 // sanitize reduces an activity to what may be written to disk: a cwd-relative
-// path or basename, a short command, or a one-line label.
-func sanitize(a provider.Activity, cwd string) provider.Activity {
+// path or basename, a short command, a one-line label, or a sanitized assistant
+// message. Returns ok=false when the event should be dropped.
+func sanitize(a provider.Activity, cwd string) (provider.Activity, bool) {
 	switch a.Kind {
 	case provider.ActivityRead, provider.ActivitySearch, provider.ActivityEdit:
 		a.Target = displayPath(a.Target, cwd)
@@ -19,10 +26,82 @@ func sanitize(a provider.Activity, cwd string) provider.Activity {
 		a.Target = shortCommand(a.Target)
 	case provider.ActivitySubagent:
 		a.Target = cutRunes(strings.Join(strings.Fields(a.Target), " "), maxTargetRunes)
+	case provider.ActivityMessage:
+		a.Target = sanitizeMessage(a.Target)
+		if a.Target == "" {
+			return provider.Activity{}, false
+		}
 	default:
 		a.Target = ""
 	}
-	return a
+	return a, true
+}
+
+// sanitizeMessage strips leading fenced code blocks, rewrites markdown links
+// to their label, collapses whitespace to one line, and caps at maxMessageRunes.
+func sanitizeMessage(s string) string {
+	lines := strings.Split(s, "\n")
+	i := 0
+	for i < len(lines) {
+		trimmed := strings.TrimSpace(strings.TrimSuffix(lines[i], "\r"))
+		if trimmed == "" {
+			i++
+			continue
+		}
+		if fenceChar, count := leadingFence(trimmed); count >= 3 {
+			i++
+			for i < len(lines) {
+				closeLine := strings.TrimSpace(strings.TrimSuffix(lines[i], "\r"))
+				i++
+				if isClosingFence(closeLine, fenceChar, count) {
+					break
+				}
+			}
+			continue
+		}
+		break
+	}
+	if i >= len(lines) {
+		return ""
+	}
+	rest := strings.Join(lines[i:], "\n")
+	rest = mdLinkRe.ReplaceAllString(rest, "$1")
+	text := strings.Join(strings.Fields(rest), " ")
+	if text == "" {
+		return ""
+	}
+	r := []rune(text)
+	if len(r) > maxMessageRunes {
+		return strings.TrimRight(string(r[:maxMessageRunes-1]), " ") + "…"
+	}
+	return text
+}
+
+func leadingFence(trimmed string) (byte, int) {
+	if trimmed == "" {
+		return 0, 0
+	}
+	ch := trimmed[0]
+	if ch != '`' && ch != '~' {
+		return 0, 0
+	}
+	count := 0
+	for count < len(trimmed) && trimmed[count] == ch {
+		count++
+	}
+	return ch, count
+}
+
+func isClosingFence(trimmed string, ch byte, minCount int) bool {
+	if len(trimmed) < minCount {
+		return false
+	}
+	for i := 0; i < len(trimmed); i++ {
+		if trimmed[i] != ch {
+			return false
+		}
+	}
+	return true
 }
 
 // displayPath shows a path relative to cwd, or only its basename when it is

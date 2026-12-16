@@ -135,7 +135,7 @@ func (f *activityFeed) header() string {
 func (f *activityFeed) baseline(now time.Time, acts []provider.Activity, kids []engine.ChildTurn) []string {
 	f.lastPrinted = now
 	for _, a := range acts {
-		if !a.End {
+		if !a.End && a.Kind != provider.ActivityMessage {
 			f.toolUses++
 		}
 		if a.Kind == provider.ActivityEdit && !a.Failed && a.Target != "" {
@@ -193,10 +193,14 @@ func (f *activityFeed) step(now time.Time, acts []provider.Activity, kids []engi
 	}
 
 	for _, a := range acts {
-		if !a.End {
+		if !a.End && a.Kind != provider.ActivityMessage {
 			f.toolUses++
 		}
 		switch {
+		case a.Kind == provider.ActivityMessage:
+			if a.Target != "" {
+				milestone(a.At, "› "+a.Target)
+			}
 		case a.Kind == provider.ActivitySubagent:
 			state := "started"
 			if a.End {

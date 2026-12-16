@@ -327,7 +327,6 @@ func (p *claudeParser) Feed(line []byte) {
 			p.sessionID = ev.SessionID
 		}
 		blocks := ev.blocks()
-		p.feedTools(&ev, blocks)
 		var parts []string
 		for _, block := range blocks {
 			if block.Type == "text" && block.Text != "" {
@@ -338,7 +337,14 @@ func (p *claudeParser) Feed(line []byte) {
 			text := strings.Join(parts, "")
 			p.progress = text
 			p.fallbackText = text
+			if ev.ParentToolUseID == nil && strings.TrimSpace(text) != "" {
+				p.activity = append(p.activity, provider.Activity{
+					Kind:   provider.ActivityMessage,
+					Target: text,
+				})
+			}
 		}
+		p.feedTools(&ev, blocks)
 	case "user":
 		p.feedTools(&ev, ev.blocks())
 	case "result":

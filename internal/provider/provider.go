@@ -64,7 +64,7 @@ type OutputParser interface {
 	CheckResume(prevID string) error
 }
 
-// ActivityKind classifies one top-level tool event.
+// ActivityKind classifies one top-level tool or assistant message event.
 type ActivityKind string
 
 const (
@@ -74,13 +74,14 @@ const (
 	ActivityCommand  ActivityKind = "command"
 	ActivitySubagent ActivityKind = "subagent"
 	ActivityTool     ActivityKind = "tool"
+	ActivityMessage  ActivityKind = "message"
 )
 
-// Activity is one top-level tool event. It is also the activity.jsonl line schema.
+// Activity is one top-level tool or assistant message event. It is also the activity.jsonl line schema.
 type Activity struct {
 	Kind   ActivityKind `json:"kind"`
-	Tool   string       `json:"tool"`             // provider tool name
-	Target string       `json:"target,omitempty"` // path, command, subagent label; sanitized by the runner
+	Tool   string       `json:"tool"`             // provider tool name (empty for ActivityMessage)
+	Target string       `json:"target,omitempty"` // path, command, subagent label, or message text; sanitized by the runner
 	Failed bool         `json:"failed,omitempty"`
 	End    bool         `json:"end,omitempty"` // subagent finish (Kind == subagent only)
 	At     time.Time    `json:"at"`            // stamped by the runner

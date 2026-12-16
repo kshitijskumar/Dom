@@ -252,12 +252,30 @@ type agyParser struct {
 	responseBuf       strings.Builder
 	responseStepIndex int
 	hasResponseStep   bool
+	responsePending   bool
+	lastResponse      string
 	finalMessage      string
 	errorDetail       string
 	stats             *provider.Stats
 	sawResult         bool
 	subagentSteps     map[int]bool
 	activity          []provider.Activity
+}
+
+func (p *agyParser) flushResponse() {
+	if !p.responsePending {
+		return
+	}
+	p.responsePending = false
+	text := p.responseBuf.String()
+	if strings.TrimSpace(text) == "" {
+		return
+	}
+	p.lastResponse = text
+	p.activity = append(p.activity, provider.Activity{
+		Kind:   provider.ActivityMessage,
+		Target: text,
+	})
 }
 
 type agyEvent struct {
@@ -308,8 +326,14 @@ func (p *agyParser) Feed(line []byte) {
 		if su.ConversationID != "" {
 			p.conversationID = su.ConversationID
 		}
+		if su.StepType != "agent_response" {
+			p.flushResponse()
+		}
 		switch su.StepType {
 		case "agent_response":
+			if p.hasResponseStep && su.StepIndex != p.responseStepIndex {
+				p.flushResponse()
+			}
 			if su.TextDelta != "" {
 				if !p.hasResponseStep || su.StepIndex != p.responseStepIndex {
 					p.responseBuf.Reset()
@@ -317,7 +341,14 @@ func (p *agyParser) Feed(line []byte) {
 					p.hasResponseStep = true
 				}
 				p.responseBuf.WriteString(su.TextDelta)
+				p.responsePending = true
 				p.progress = p.responseBuf.String()
+			}
+			switch su.State {
+			case "DONE", "COMPLETED":
+				p.flushResponse()
+			case "ERROR":
+				p.responsePending = false
 			}
 		case "subagent":
 			p.feedSubagent(su.StepIndex, su.ToolName, su.State, su.SubagentInfo)
@@ -343,6 +374,7 @@ func (p *agyParser) Feed(line []byte) {
 			}
 		}
 		if res.Status == "ERROR" {
+			p.responsePending = false
 			detail := res.Error
 			if detail == "" {
 				detail = "agy reported an error"
@@ -350,7 +382,11 @@ func (p *agyParser) Feed(line []byte) {
 			p.errorDetail = detail
 			p.finalMessage = ""
 		} else {
-			p.finalMessage = res.Response
+			p.flushResponse()
+			p.finalMessage = p.lastResponse
+			if p.finalMessage == "" {
+				p.finalMessage = res.Response
+			}
 		}
 	}
 }
@@ -360,7 +396,11 @@ func (p *agyParser) Progress() string { return p.progress }
 func (p *agyParser) Result() provider.Result {
 	final := p.finalMessage
 	if !p.sawResult && final == "" {
-		final = p.responseBuf.String()
+		if p.responsePending && strings.TrimSpace(p.responseBuf.String()) != "" {
+			final = p.responseBuf.String()
+		} else {
+			final = p.lastResponse
+		}
 	}
 	return provider.Result{
 		FinalMessage:      final,
