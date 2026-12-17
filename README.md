@@ -195,7 +195,7 @@ flowchart LR
 - **Hybrid async & background wake-up:** Fast turns finish and return in a single MCP call. For longer turns, `dom` returns a running handle (`session_id`, `turn_id`, `identity`); interactive Claude Code and Antigravity sessions can background `dom wait <turn_id>` so the harness wakes the calling model when the turn finishes, while non-interactive surfaces (`claude -p`, `agy -p`, Codex) poll `wait_turn`.
 - **Live activity feed:** The runner records sanitized milestones (tool names, relative paths, short command prefixes, and single-line truncated assistant progress messages — never file-read contents or raw tool output) to `activity.jsonl`, powering `dom wait`'s live progress feed and summary footer.
 - **Permissions, write locks & nesting:**
-  - `read-only` is the fail-closed default.
+  - `read-only` is the fail-closed default. On **Claude** and **Antigravity (`agy`)**, `read-only` disables shell access (so commands like `git diff`, `git log`, or `ls` are unavailable); use `workspace-write` when a task needs shell commands (remembering that only one active `dom` writer can hold a folder's write lock at a time — use separate git worktrees for parallel or nested writers) or include the command output in the prompt. **Codex** uses `--sandbox read-only`, so read-only shell commands work there.
   - `workspace-write` acquires an active-turn-only per-folder write lock so two writers never clobber the same directory (give parallel writers separate git worktrees).
   - `full-access` is disabled unless explicitly enabled via `allow_full_access = true`.
   - Nested delegation works up to `max_depth = 3` with explicit `max_child_permission` ceilings, so a read-only orchestrator can spawn writable workers while keeping leaf reviewers boxed in.
