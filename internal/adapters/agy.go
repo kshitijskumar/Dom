@@ -109,7 +109,7 @@ func parseAgyModels(stdout []byte) []provider.DiscoveredModel {
 	for i, baseID := range order {
 		g := groups[baseID]
 		var efforts []policy.Effort
-		for _, e := range []policy.Effort{policy.EffortLow, policy.EffortMedium, policy.EffortHigh, effortXHigh} {
+		for _, e := range effortLadder {
 			if g.efforts[e] {
 				efforts = append(efforts, e)
 			}
