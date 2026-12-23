@@ -116,6 +116,7 @@ type Catalog struct {
 	now       func() time.Time
 
 	mu              sync.Mutex
+	saveMu          sync.Mutex
 	loadedDisk      bool
 	entries         map[string]cachedProvider
 	inflight        map[string]*probeCall
@@ -665,10 +666,9 @@ func (c *Catalog) ensureProvider(ctx context.Context, name string, force bool) p
 	c.entries[name] = entry
 	delete(c.lastErr, name)
 	delete(c.failedAt, name)
-	snapshotToWrite := cloneEntriesMap(c.entries)
 	c.mu.Unlock()
 
-	c.saveDisk(snapshotToWrite)
+	c.saveDisk()
 	cp := cloneCached(entry)
 	return providerResult{entry: &cp}
 }
@@ -731,10 +731,17 @@ func (c *Catalog) loadDiskLocked() {
 	}
 }
 
-func (c *Catalog) saveDisk(entries map[string]cachedProvider) {
+func (c *Catalog) saveDisk() {
 	if c.cachePath == "" {
 		return
 	}
+	c.saveMu.Lock()
+	defer c.saveMu.Unlock()
+
+	c.mu.Lock()
+	entries := cloneEntriesMap(c.entries)
+	c.mu.Unlock()
+
 	dc := diskCache{
 		Version:   diskCacheVersion,
 		Providers: entries,
