@@ -225,9 +225,7 @@ func (c *Catalog) Resolve(ctx context.Context, providerName, model string) (Adap
 	}
 
 	// Step 4: discovered catalog exact IDs and derived short aliases.
-	for _, p := range c.discoverableProviders() {
-		_ = c.ensureProvider(ctx, p, false)
-	}
+	_ = c.ensureAll(ctx, c.discoverableProviders(), false)
 	if a, al, matched, err := c.matchCatalog(model); err != nil {
 		return nil, Alias{}, err
 	} else if matched {
