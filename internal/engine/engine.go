@@ -31,6 +31,7 @@ type Engine struct {
 	opts      Options
 	cfg       config.Config
 	st        *store.Store
+	catalog   *provider.Catalog
 	pruneMu   sync.Mutex
 	lastPrune time.Time
 }
@@ -76,11 +77,28 @@ func Open(o Options) (*Engine, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open store: %w", err)
 	}
-	return &Engine{opts: o, cfg: cfg, st: st}, nil
+	catalog := provider.NewCatalog(provider.CatalogOptions{
+		Registry:  o.Registry,
+		Config:    cfg,
+		CachePath: filepath.Join(dataDir, "models-cache.json"),
+		Now:       o.Now,
+	})
+	return &Engine{opts: o, cfg: cfg, st: st, catalog: catalog}, nil
 }
 
 // Config returns the effective configuration.
 func (e *Engine) Config() config.Config { return e.cfg }
+
+// WarmCatalog refreshes stale or missing discovered provider model catalogs.
+func (e *Engine) WarmCatalog(ctx context.Context) {
+	e.catalog.Warm(ctx)
+}
+
+// ListModels returns the unified model catalog snapshot. When refresh is true,
+// discoverable providers are re-probed live.
+func (e *Engine) ListModels(ctx context.Context, refresh bool) provider.CatalogSnapshot {
+	return e.catalog.Snapshot(ctx, refresh)
+}
 
 const lazyPruneEvery = time.Hour
 

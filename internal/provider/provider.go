@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kshitijskumar/dom/internal/config"
 	"github.com/kshitijskumar/dom/internal/errs"
 	"github.com/kshitijskumar/dom/internal/policy"
 )
@@ -24,7 +23,9 @@ type Adapter interface {
 	Name() string
 	DefaultAliases() map[string]Alias
 	// Resolve clamps a model and effort to the nearest the provider supports.
-	Resolve(model string, e policy.Effort) (effectiveModel string, effective policy.Effort, err error)
+	// meta is optional discovered catalog metadata (nil when uncached or for
+	// providers without discovery).
+	Resolve(model string, e policy.Effort, meta *DiscoveredModel) (effectiveModel string, effective policy.Effort, err error)
 	// FindBinary locates the CLI, preferring the configured override.
 	FindBinary(override string) (string, error)
 	// CheckReady verifies the CLI is installed and authenticated.
@@ -138,50 +139,54 @@ func (r Registry) Names() []string {
 	return out
 }
 
-// Resolve picks the adapter and alias for a request. With no provider the
-// model must be an alias (config overrides adapter defaults); with a
-// provider the model is passed through unchanged.
-func Resolve(reg Registry, cfg config.Config, providerName, model string) (Adapter, Alias, error) {
+// PrefixConvention maps a model ID prefix to its native provider.
+type PrefixConvention struct {
+	Prefix   string `json:"prefix"`
+	Provider string `json:"provider"`
+}
+
+var defaultPrefixConventions = []PrefixConvention{
+	{Prefix: "claude-", Provider: "claude"},
+	{Prefix: "gemini-", Provider: "agy"},
+	{Prefix: "gpt-", Provider: "codex"},
+	{Prefix: "o1", Provider: "codex"},
+	{Prefix: "o3", Provider: "codex"},
+	{Prefix: "o4", Provider: "codex"},
+	{Prefix: "codex", Provider: "codex"},
+}
+
+// PrefixConventions returns the canonical ordered prefix-to-provider mappings
+// filtered to providers registered in reg.
+func PrefixConventions(reg Registry) []PrefixConvention {
+	out := make([]PrefixConvention, 0, len(defaultPrefixConventions))
+	for _, pc := range defaultPrefixConventions {
+		if reg[pc.Provider] != nil {
+			out = append(out, pc)
+		}
+	}
+	return out
+}
+
+// ParseProviderPrefix parses an optional "<provider>:<model>" prefix only when
+// the prefix before ':' matches a registered provider name in reg.
+// Redundant matching prefixes are stripped; conflicting providers return
+// errs.CodeInvalidRequest.
+func ParseProviderPrefix(reg Registry, providerName, model string) (string, string, error) {
 	if model == "" {
-		return nil, Alias{}, errs.New(errs.CodeInvalidRequest, "model is required")
+		return "", "", errs.New(errs.CodeInvalidRequest, "model is required")
 	}
-	if providerName != "" {
-		a, err := reg.Lookup(providerName)
-		if err != nil {
-			return nil, Alias{}, err
+	if prefix, rest, ok := strings.Cut(model, ":"); ok && reg[prefix] != nil {
+		if rest == "" {
+			return "", "", errs.New(errs.CodeInvalidRequest, fmt.Sprintf("model is required after provider prefix %q", prefix+":"))
 		}
-		return a, Alias{Provider: providerName, Model: model}, nil
-	}
-	if ac, ok := cfg.Aliases[model]; ok {
-		if a, ok := reg[ac.Provider]; ok {
-			return a, Alias(ac), nil
+		if providerName != "" && providerName != prefix {
+			return "", "", errs.New(errs.CodeInvalidRequest, fmt.Sprintf(
+				"conflicting provider %q and model prefix %q", providerName, prefix+":"))
 		}
-		return nil, Alias{}, errs.New(errs.CodeUnknownProvider, fmt.Sprintf("alias %q names unknown provider %q", model, ac.Provider))
+		providerName = prefix
+		model = rest
 	}
-	var (
-		found   Adapter
-		alias   Alias
-		matches []string
-	)
-	for _, name := range sortedNames(reg) {
-		a := reg[name]
-		if al, ok := a.DefaultAliases()[model]; ok {
-			if al.Provider == "" {
-				al.Provider = name
-			}
-			found, alias = a, al
-			matches = append(matches, name)
-		}
-	}
-	switch len(matches) {
-	case 1:
-		return found, alias, nil
-	case 0:
-	default:
-		return nil, Alias{}, errs.New(errs.CodeAmbiguousModel, fmt.Sprintf(
-			"alias %q is defined by several providers (%s); pass provider or define it in the config", model, strings.Join(matches, ", ")))
-	}
-	return nil, Alias{}, errs.New(errs.CodeUnknownModel, fmt.Sprintf("unknown alias %q; pass provider with a raw model id", model))
+	return providerName, model, nil
 }
 
 func sortedNames(r Registry) []string {

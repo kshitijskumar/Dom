@@ -21,47 +21,89 @@ func TestAgyAliasesAndResolve(t *testing.T) {
 	if a.Name() != "agy" {
 		t.Fatalf("Name() = %q", a.Name())
 	}
-	aliases := a.DefaultAliases()
-	want := map[string]string{
-		"neon":              "gemini-4-neon",
-		"gemini-4-neon":     "gemini-4-neon",
-		"carbon":            "gemini-4-carbon",
-		"gemini-4-carbon":   "gemini-4-carbon",
-		"hydrogen":          "gemini-4-hydrogen",
-		"gemini-4-hydrogen": "gemini-4-hydrogen",
+	if got := a.DefaultAliases(); len(got) != 0 {
+		t.Fatalf("DefaultAliases() = %+v, want empty", got)
 	}
-	for k, wantModel := range want {
-		al, ok := aliases[k]
-		if !ok || al.Provider != "agy" || al.Model != wantModel {
-			t.Errorf("alias %q = %+v (ok=%v), want model %q", k, al, ok, wantModel)
-		}
+
+	neonMeta := &provider.DiscoveredModel{
+		ID:               "gemini-4-neon",
+		SupportedEfforts: []policy.Effort{policy.EffortLow, policy.EffortMedium, policy.EffortHigh, effortXHigh},
 	}
-	// Per-model effort clamping for known agy models and passthrough for unknown raw models.
+	carbonMeta := &provider.DiscoveredModel{
+		ID:               "gemini-4-carbon",
+		SupportedEfforts: []policy.Effort{policy.EffortLow, policy.EffortMedium, policy.EffortHigh},
+	}
+	claudeMeta := &provider.DiscoveredModel{
+		ID:               "claude-opus-5-5",
+		SupportedEfforts: []policy.Effort{policy.EffortLow, policy.EffortMedium, policy.EffortHigh},
+	}
+	noEffortMeta := &provider.DiscoveredModel{
+		ID: "gemini-pro-orchestrator-neon",
+	}
+
 	resolveCases := []struct {
 		model string
 		in    policy.Effort
+		meta  *provider.DiscoveredModel
 		want  policy.Effort
 	}{
-		{"gemini-4-neon", policy.EffortLow, policy.EffortLow},
-		{"gemini-4-neon", policy.EffortMedium, policy.EffortMedium},
-		{"gemini-4-neon", policy.EffortHigh, policy.EffortHigh},
-		{"gemini-4-neon", policy.EffortMax, effortXHigh},
-		{"gemini-4-hydrogen", policy.EffortMax, effortXHigh},
-		{"gemini-4-carbon", policy.EffortHigh, policy.EffortHigh},
-		{"gemini-4-carbon", policy.EffortMax, policy.EffortHigh},
-		{"claude-opus-5-5", policy.EffortMax, policy.EffortHigh},
-		{"claude-sonnet-5-5", policy.EffortMax, policy.EffortHigh},
-		{"gemini-custom", policy.EffortLow, policy.EffortLow},
-		{"gemini-custom", policy.EffortMax, effortXHigh},
-		{"gemini-4-carbon-high", policy.EffortMedium, policy.EffortHigh},
-		{"gemini-4-neon-xhigh", policy.EffortLow, effortXHigh},
-		{"claude-opus-5-5-low", policy.EffortHigh, policy.EffortLow},
+		{"gemini-4-neon", policy.EffortLow, neonMeta, policy.EffortLow},
+		{"gemini-4-neon", policy.EffortMedium, neonMeta, policy.EffortMedium},
+		{"gemini-4-neon", policy.EffortHigh, neonMeta, policy.EffortHigh},
+		{"gemini-4-neon", policy.EffortMax, neonMeta, effortXHigh},
+		{"gemini-4-carbon", policy.EffortHigh, carbonMeta, policy.EffortHigh},
+		{"gemini-4-carbon", policy.EffortMax, carbonMeta, policy.EffortHigh},
+		{"claude-opus-5-5", policy.EffortMax, claudeMeta, policy.EffortHigh},
+		{"gemini-pro-orchestrator-neon", policy.EffortMedium, noEffortMeta, ""},
+		{"gemini-pro-orchestrator-neon", policy.EffortMax, noEffortMeta, ""},
+		{"gemini-custom", policy.EffortLow, nil, policy.EffortLow},
+		{"gemini-custom", policy.EffortMax, nil, effortXHigh},
+		{"gemini-4-carbon-high", policy.EffortMedium, carbonMeta, policy.EffortHigh},
+		{"gemini-4-neon-xhigh", policy.EffortLow, neonMeta, effortXHigh},
+		{"claude-opus-5-5-low", policy.EffortHigh, claudeMeta, policy.EffortLow},
 	}
 	for _, tc := range resolveCases {
-		m, e, err := a.Resolve(tc.model, tc.in)
+		m, e, err := a.Resolve(tc.model, tc.in, tc.meta)
 		if err != nil || m != tc.model || e != tc.want {
 			t.Errorf("Resolve(%q, %q) = (%q, %q, %v), want (%q, %q, nil)", tc.model, tc.in, m, e, err, tc.model, tc.want)
 		}
+	}
+}
+
+func TestAgyDiscoverModels(t *testing.T) {
+	models := parseAgyModels([]byte(strings.Join([]string{
+		"gemini-4-neon-low\tGemini 4 Neon (Low)",
+		"gemini-4-neon-medium\tGemini 4 Neon (Medium)",
+		"gemini-4-neon-high\tGemini 4 Neon (High)",
+		"gemini-4-neon-xhigh\tGemini 4 Neon (XHigh)",
+		"gemini-helium-low\tGemini Helium (Low)",
+		"gemini-helium-xhigh\tGemini Helium (XHigh)",
+		"gemini-pro-orchestrator-neon\tGemini Pro Orchestrator Neon",
+		"gemini-4-dup\tDup A",
+		"gemini-5-dup\tDup B",
+		"malformed-line-without-tab",
+	}, "\n")))
+
+	byID := map[string]provider.DiscoveredModel{}
+	for _, m := range models {
+		byID[m.ID] = m
+	}
+	if neon := byID["gemini-4-neon"]; !slices.Equal(neon.ShortAliases, []string{"neon"}) ||
+		!slices.Equal(neon.SupportedEfforts, []policy.Effort{policy.EffortLow, policy.EffortMedium, policy.EffortHigh, effortXHigh}) ||
+		neon.DisplayName != "Gemini 4 Neon" {
+		t.Fatalf("unexpected gemini-4-neon: %+v", neon)
+	}
+	if helium := byID["gemini-helium"]; !slices.Equal(helium.ShortAliases, []string{"helium"}) {
+		t.Fatalf("unexpected gemini-helium: %+v", helium)
+	}
+	if orch := byID["gemini-pro-orchestrator-neon"]; len(orch.SupportedEfforts) != 0 || len(orch.ShortAliases) != 0 {
+		t.Fatalf("unexpected orchestrator model: %+v", orch)
+	}
+	if dupA := byID["gemini-4-dup"]; len(dupA.ShortAliases) != 0 {
+		t.Fatalf("expected ambiguous short alias dropped for gemini-4-dup, got %+v", dupA)
+	}
+	if dupB := byID["gemini-5-dup"]; len(dupB.ShortAliases) != 0 {
+		t.Fatalf("expected ambiguous short alias dropped for gemini-5-dup, got %+v", dupB)
 	}
 }
 

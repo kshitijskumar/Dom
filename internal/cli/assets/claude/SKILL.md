@@ -15,7 +15,8 @@ dom delegates a task to a local provider CLI (claude, agy, codex) in a detached 
 
 ## Calling dom
 
-- Model: pass a configured alias (for example `neon`), or an exact provider model id together with `provider`.
+- Discovering models: call `list_models` to see configured aliases, evergreen aliases, dynamically discovered provider models (with supported efforts and derived short names), and prefix conventions.
+- Model: pass a configured alias or discovered short name (for example `neon`), an evergreen alias (`opus`, `sonnet`, `haiku`, `fable`, `codex`), an exact model ID, or `provider:model` shorthand (for example `agy:claude-opus-5-5`) to route explicitly across providers. You can also pass `provider` separately.
 - `cwd`: always the absolute path of the workspace.
 - Permissions: `read-only` by default. Use `workspace-write` only when the task must edit files or run tests. Only one writer may use a folder at a time, so give parallel writers separate worktrees. Set `max_child_permission` only when a read-only orchestrator must launch writable children.
 - Waiting: the default `wait_seconds` is fine for short work. Pass `wait_seconds: 0` to fan out several turns. Use `wait_turn` for long turns.

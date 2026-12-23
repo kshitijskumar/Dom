@@ -54,7 +54,7 @@ func domainError(err error) *mcp.CallToolResult {
 func codeRemediationHint(code errs.Code, holder *errs.Holder) string {
 	switch code {
 	case errs.CodeUnknownModel:
-		return "Use a configured model alias, check ~/.config/dom/config.toml, or pass provider explicitly with a raw model ID."
+		return "Call list_models to inspect available models, pass provider explicitly or use provider:model shorthand (e.g. agy:<model>), or define [aliases.<name>] in ~/.config/dom/config.toml."
 	case errs.CodeAmbiguousModel:
 		return "Specify the provider field (e.g. claude, agy, or codex) to disambiguate the model."
 	case errs.CodeUnknownProvider:

@@ -80,7 +80,7 @@ func (e *Engine) StartSession(ctx context.Context, req StartRequest) (StartResul
 	if err != nil {
 		return StartResult{}, errs.New(errs.CodeInvalidRequest, err.Error())
 	}
-	adapter, alias, err := provider.Resolve(e.opts.Registry, e.cfg, req.Provider, req.Model)
+	adapter, alias, err := e.catalog.Resolve(ctx, req.Provider, req.Model)
 	if err != nil {
 		return StartResult{}, err
 	}
@@ -102,7 +102,7 @@ func (e *Engine) StartSession(ctx context.Context, req StartRequest) (StartResul
 	if err := checkEffort(requested); err != nil {
 		return StartResult{}, err
 	}
-	model, effective, binary, err := e.prepareProvider(adapter, alias.Provider, alias.Model, requested)
+	model, effective, binary, err := e.prepareProvider(ctx, adapter, alias.Provider, alias.Model, requested)
 	if err != nil {
 		return StartResult{}, err
 	}
@@ -213,7 +213,7 @@ func (e *Engine) ContinueSession(ctx context.Context, req ContinueRequest) (stor
 		return store.Turn{}, err
 	}
 	requested := firstEffort(req.Effort, prev.RequestedEffort, e.cfg.DefaultEffort)
-	_, effective, binary, err := e.prepareProvider(adapter, sess.Provider, sess.Model, requested)
+	_, effective, binary, err := e.prepareProvider(ctx, adapter, sess.Provider, sess.Model, requested)
 	if err != nil {
 		return store.Turn{}, err
 	}
@@ -250,8 +250,9 @@ func checkEffort(eff policy.Effort) error {
 }
 
 // prepareProvider clamps model and effort through the adapter and finds the CLI.
-func (e *Engine) prepareProvider(a provider.Adapter, providerName, model string, requested policy.Effort) (effModel string, effective policy.Effort, binary string, err error) {
-	effModel, effective, err = a.Resolve(model, requested)
+func (e *Engine) prepareProvider(ctx context.Context, a provider.Adapter, providerName, model string, requested policy.Effort) (effModel string, effective policy.Effort, binary string, err error) {
+	meta := e.catalog.LookupModel(ctx, providerName, model)
+	effModel, effective, err = a.Resolve(model, requested, meta)
 	if err != nil {
 		return "", "", "", errs.New(errs.CodeInvalidRequest, err.Error())
 	}

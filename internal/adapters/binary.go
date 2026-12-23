@@ -13,7 +13,10 @@ import (
 	"github.com/kshitijskumar/dom/internal/platform"
 )
 
-var defaultProbeTimeout = 5 * time.Second
+var (
+	defaultProbeTimeout          = 5 * time.Second
+	defaultDiscoveryProbeTimeout = 15 * time.Second
+)
 
 // findBinary resolves a provider CLI executable with strict precedence:
 // explicit config override (fail-fast if invalid), PATH lookup, then fallback
@@ -47,10 +50,16 @@ func findBinary(name, override string, extraDirs ...string) (string, error) {
 // runProbe executes a short-lived non-interactive subprocess probe with stdin
 // bound to /dev/null and bounded timeout.
 func runProbe(ctx context.Context, binary string, args ...string) (stdout, stderr []byte, exitCode int, err error) {
+	return runProbeWithTimeout(ctx, defaultProbeTimeout, binary, args...)
+}
+
+// runProbeWithTimeout executes a non-interactive subprocess probe with an
+// explicit timeout and stdin bound to /dev/null.
+func runProbeWithTimeout(ctx context.Context, timeout time.Duration, binary string, args ...string) (stdout, stderr []byte, exitCode int, err error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	ctx, cancel := context.WithTimeout(ctx, defaultProbeTimeout)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, args...)
 	cmd.Stdin = nil

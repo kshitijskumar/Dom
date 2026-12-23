@@ -29,10 +29,11 @@ func (c *Claude) DefaultAliases() map[string]provider.Alias {
 		"opus":   {Provider: "claude", Model: "opus"},
 		"sonnet": {Provider: "claude", Model: "sonnet"},
 		"haiku":  {Provider: "claude", Model: "haiku"},
+		"fable":  {Provider: "claude", Model: "fable"},
 	}
 }
 
-func (c *Claude) Resolve(model string, e policy.Effort) (string, policy.Effort, error) {
+func (c *Claude) Resolve(model string, e policy.Effort, _ *provider.DiscoveredModel) (string, policy.Effort, error) {
 	if model == "haiku" ||
 		strings.HasPrefix(model, "claude-haiku-4-5") ||
 		strings.HasPrefix(model, "claude-sonnet-4-5") ||

@@ -31,6 +31,7 @@ Commands:
                                              remove the registration and skills (--purge also removes the data dir;
                                              stop running turns first)
   doctor [--json]                            check the install and the provider CLIs
+  models [--refresh] [--json]                list configured aliases and discovered provider models
   sessions [--cwd DIR] [--status S] [--provider P] [--json]
   logs <session-id> [--turn N] [--offset B --max-bytes B] [--raw]
   wait [--all | --any] [--timeout D] [--json] <session-id|turn-id>...
@@ -55,6 +56,8 @@ func Main(args []string, reg provider.Registry) int {
 		return runUninstall(rest, reg)
 	case "doctor":
 		return runDoctor(rest, reg)
+	case "models":
+		return runModels(rest, reg)
 	case "sessions":
 		return runSessions(rest, reg)
 	case "logs":

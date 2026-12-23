@@ -28,8 +28,8 @@ const (
 
 type StartSessionInput struct {
 	Prompt             string `json:"prompt" jsonschema:"Task prompt to send to the delegated model"`
-	Model              string `json:"model" jsonschema:"Model alias (e.g. sonnet, opus, codex) or raw model ID when provider is set"`
-	Provider           string `json:"provider,omitempty" jsonschema:"Optional provider name (claude, agy, codex); required for raw model IDs or ambiguous aliases"`
+	Model              string `json:"model" jsonschema:"Model alias, discovered short name, exact model ID, or provider:model shorthand (e.g. sonnet, neon, agy:claude-opus-5-5). Call list_models to see available models and efforts."`
+	Provider           string `json:"provider,omitempty" jsonschema:"Optional provider name (claude, agy, codex). Overrides inference; conflicts with a different provider:model prefix return invalid_request."`
 	Effort             string `json:"effort,omitempty" jsonschema:"Reasoning effort: low, medium, high, or max"`
 	Permissions        string `json:"permissions,omitempty" jsonschema:"Permission tier: read-only (default), workspace-write, or full-access"`
 	MaxChildPermission string `json:"max_child_permission,omitempty" jsonschema:"Maximum permission tier allowed for child sessions spawned by this session"`
@@ -77,6 +77,10 @@ type GetSessionInput struct {
 	TurnNumber *int   `json:"turn_number,omitempty" jsonschema:"1-based turn number to read output from (defaults to latest turn)"`
 	Offset     *int64 `json:"offset,omitempty" jsonschema:"Byte offset into the turn output (default 0)"`
 	MaxBytes   *int   `json:"max_bytes,omitempty" jsonschema:"Maximum bytes to return (defaults to config max_inline_output_bytes)"`
+}
+
+type ListModelsInput struct {
+	Refresh *bool `json:"refresh,omitempty" jsonschema:"Bypass the cache and re-probe local provider CLIs for available models (default false)"`
 }
 
 type TurnResponse struct {
@@ -181,6 +185,7 @@ func (h *handlers) register(s *mcp.Server) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "start_session",
 		Description: "Start a new delegated model session and run its first turn. " +
+			"Accepts aliases, discovered short names, exact model IDs, or provider:model shorthand (call list_models to discover available models and supported efforts). " +
 			"Waits up to wait_seconds (default 25, max 50; 0 for immediate parallel fan-out) and returns completed output or a running handle. " +
 			"Advisory routing: in Claude Code prefer native subagents for Claude models; in Antigravity prefer native subagents only when active model and effort match. " +
 			"All valid requests for any configured provider execute unconditionally.",
@@ -218,6 +223,12 @@ func (h *handlers) register(s *mcp.Server) {
 		Description: "Inspect full session metadata, turn summaries, and byte-offset paginated turn output (offset, max_bytes) for lossless reading of responses larger than the inline cap.",
 		InputSchema: inputSchema[GetSessionInput](),
 	}, h.getSession)
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "list_models",
+		Description: "List configured user aliases, evergreen CLI-native aliases, discovered provider models with supported effort levels and derived short aliases, and prefix routing conventions. Pass refresh: true to bypass the cache and re-probe local provider CLIs.",
+		InputSchema: inputSchema[ListModelsInput](),
+	}, h.listModels)
 }
 
 // inputSchema derives a JSON schema for T and normalizes pointer fields from
@@ -553,6 +564,11 @@ func (h *handlers) getSession(ctx context.Context, _ *mcp.CallToolRequest, in Ge
 		resp.TruncationHint = truncationHint(detail.Session.ID, sel.TurnNumber, sl.NextOffset)
 	}
 	return toolResult(resp, false), nil, nil
+}
+
+func (h *handlers) listModels(ctx context.Context, _ *mcp.CallToolRequest, in ListModelsInput) (*mcp.CallToolResult, any, error) {
+	refresh := in.Refresh != nil && *in.Refresh
+	return toolResult(h.eng.ListModels(ctx, refresh), false), nil, nil
 }
 
 func (h *handlers) turnResponseFromWait(w engine.WaitResult, advisory string) TurnResponse {
