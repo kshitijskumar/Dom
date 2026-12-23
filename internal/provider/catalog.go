@@ -387,23 +387,7 @@ func (c *Catalog) DefaultModel(ctx context.Context, providerName string) string 
 	if res.entry == nil {
 		return ""
 	}
-	var (
-		found bool
-		best  DiscoveredModel
-	)
-	for _, m := range res.entry.Models {
-		if m.Hidden || m.CrossProvider {
-			continue
-		}
-		if !found || m.Priority < best.Priority || (m.Priority == best.Priority && m.ID < best.ID) {
-			best = m
-			found = true
-		}
-	}
-	if !found {
-		return ""
-	}
-	return best.ID
+	return bestVisibleModelID(res.entry.Models)
 }
 
 // Snapshot returns the full structured catalog snapshot for dom models and
