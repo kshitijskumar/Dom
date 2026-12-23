@@ -225,8 +225,8 @@ func (c *Catalog) Resolve(ctx context.Context, providerName, model string) (Adap
 	}
 
 	// Step 4: discovered catalog exact IDs and derived short aliases.
-	_ = c.ensureAll(ctx, c.discoverableProviders(), false)
-	if a, al, matched, err := c.matchCatalog(model); err != nil {
+	results := c.ensureAll(ctx, c.discoverableProviders(), false)
+	if a, al, matched, err := c.matchCatalog(results, model); err != nil {
 		return nil, Alias{}, err
 	} else if matched {
 		return a, al, nil
@@ -240,8 +240,11 @@ func (c *Catalog) Resolve(ctx context.Context, providerName, model string) (Adap
 	}
 
 	// Step 6: one rate-limited live refresh retry of step 4.
-	if c.refreshOnMiss(ctx) {
-		if a, al, matched, err := c.matchCatalog(model); err != nil {
+	if refreshed, ok := c.refreshOnMiss(ctx); ok {
+		for p, res := range refreshed {
+			results[p] = res
+		}
+		if a, al, matched, err := c.matchCatalog(results, model); err != nil {
 			return nil, Alias{}, err
 		} else if matched {
 			return a, al, nil
@@ -286,21 +289,18 @@ func (c *Catalog) resolveEvergreen(ctx context.Context, model string) (Adapter, 
 	}
 }
 
-func (c *Catalog) matchCatalog(model string) (Adapter, Alias, bool, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
+func (c *Catalog) matchCatalog(results map[string]providerResult, model string) (Adapter, Alias, bool, error) {
 	type hit struct {
 		provider string
 		model    string
 	}
 	var hits []hit
 	for _, name := range sortedNames(c.reg) {
-		entry, ok := c.entries[name]
-		if !ok {
+		res, ok := results[name]
+		if !ok || res.entry == nil {
 			continue
 		}
-		if matchedModel, ok := matchProviderModels(entry.Models, model); ok {
+		if matchedModel, ok := matchProviderModels(res.entry.Models, model); ok {
 			hits = append(hits, hit{provider: name, model: matchedModel})
 		}
 	}
@@ -523,7 +523,7 @@ func visibleModels(models []DiscoveredModel) []DiscoveredModel {
 	return out
 }
 
-func (c *Catalog) refreshOnMiss(ctx context.Context) bool {
+func (c *Catalog) refreshOnMiss(ctx context.Context) (map[string]providerResult, bool) {
 	now := c.now()
 	var toRefresh []string
 	c.mu.Lock()
@@ -540,15 +540,15 @@ func (c *Catalog) refreshOnMiss(ctx context.Context) bool {
 	c.mu.Unlock()
 
 	if len(toRefresh) == 0 {
-		return false
+		return nil, false
 	}
 	results := c.ensureAll(ctx, toRefresh, true)
 	for _, res := range results {
 		if res.entry != nil && !res.stale {
-			return true
+			return results, true
 		}
 	}
-	return false
+	return results, false
 }
 
 func (c *Catalog) ensureProvider(ctx context.Context, name string, force bool) providerResult {

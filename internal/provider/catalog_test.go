@@ -207,7 +207,7 @@ func TestCatalogStaleOnTTLFailureAndBackoff(t *testing.T) {
 		t.Fatalf("expected refresh=true to recover, calls=%d snap=%+v", agy.calls.Load(), snap.Providers)
 	}
 
-	// If binary changed and re-probe fails, stale cache is NOT served.
+	// If binary changed and re-probe fails, stale cache is NOT served by Snapshot or Resolve.
 	if err := os.WriteFile(bin, []byte("v2-new-binary"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -215,6 +215,9 @@ func TestCatalogStaleOnTTLFailureAndBackoff(t *testing.T) {
 	snap = cat.Snapshot(context.Background(), false)
 	if snap.Providers[0].Status != "unavailable" || len(snap.Providers[0].Models) != 0 {
 		t.Fatalf("expected unavailable after binary change + failure, got %+v", snap.Providers[0])
+	}
+	if _, _, err := cat.Resolve(context.Background(), "", "neon"); errs.CodeOf(err) != errs.CodeUnknownModel {
+		t.Fatalf("expected unknown_model after binary change + failure, got %v", err)
 	}
 }
 
