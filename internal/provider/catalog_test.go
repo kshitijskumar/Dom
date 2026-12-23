@@ -404,3 +404,37 @@ func TestCatalogCorruptCacheRecovered(t *testing.T) {
 		t.Fatal("LookupModel failed after recovery")
 	}
 }
+
+func TestCatalogCancelledCtxDoesNotPoisonBackoff(t *testing.T) {
+	dir := t.TempDir()
+	bin := writeFakeBinary(t, dir, "agy", "v1")
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+
+	agy := &stubDiscoverer{
+		name:   "agy",
+		binary: bin,
+		probeFn: func(ctx context.Context, _ string) ([]provider.DiscoveredModel, error) {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			return []provider.DiscoveredModel{{ID: "gemini-4-neon", ShortAliases: []string{"neon"}}}, nil
+		},
+	}
+	cat := provider.NewCatalog(provider.CatalogOptions{
+		Registry: provider.Registry{"agy": agy},
+		Config:   config.Default(),
+		Now:      func() time.Time { return now },
+	})
+
+	cancelledCtx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, _, err := cat.Resolve(cancelledCtx, "", "neon")
+	if errs.CodeOf(err) != errs.CodeUnknownModel {
+		t.Fatalf("expected unknown_model with cancelled ctx, got %v", err)
+	}
+	// Immediately afterward with a live ctx, the provider must NOT be backed off.
+	_, al, err := cat.Resolve(context.Background(), "", "neon")
+	if err != nil || al.Model != "gemini-4-neon" {
+		t.Fatalf("expected immediate retry after cancelled ctx to succeed, got %+v %v", al, err)
+	}
+}

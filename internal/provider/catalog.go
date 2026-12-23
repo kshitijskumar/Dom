@@ -659,8 +659,10 @@ func (c *Catalog) ensureProvider(ctx context.Context, name string, force bool) p
 
 	if probeErr != nil {
 		errStr := probeErr.Error()
-		c.lastErr[name] = errStr
-		c.failedAt[name] = probeNow
+		if ctx.Err() == nil {
+			c.lastErr[name] = errStr
+			c.failedAt[name] = probeNow
+		}
 		var cp *cachedProvider
 		stale := false
 		if binaryMatches {
