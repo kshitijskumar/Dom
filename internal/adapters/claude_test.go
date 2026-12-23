@@ -18,7 +18,7 @@ func TestClaudeAliasesAndResolve(t *testing.T) {
 		t.Fatalf("Name() = %q", c.Name())
 	}
 	aliases := c.DefaultAliases()
-	for _, name := range []string{"opus", "sonnet", "haiku"} {
+	for _, name := range []string{"opus", "sonnet", "haiku", "fable"} {
 		al, ok := aliases[name]
 		if !ok || al.Provider != "claude" || al.Model != name {
 			t.Errorf("alias %q = %+v (ok=%v)", name, al, ok)
@@ -32,7 +32,9 @@ func TestClaudeAliasesAndResolve(t *testing.T) {
 		{"opus", policy.EffortLow, policy.EffortLow},
 		{"opus", policy.EffortMax, policy.EffortMax},
 		{"sonnet", policy.EffortMax, policy.EffortMax},
+		{"fable", policy.EffortMax, policy.EffortMax},
 		{"claude-opus-5-5", policy.EffortMax, policy.EffortMax},
+		{"claude-opus-5-6", policy.EffortMax, policy.EffortMax},
 		{"claude-sonnet-4-6", policy.EffortMax, policy.EffortMax},
 		{"claude-opus-4-5", policy.EffortHigh, policy.EffortHigh},
 		{"claude-opus-4-5", policy.EffortMax, policy.EffortHigh},
@@ -47,7 +49,7 @@ func TestClaudeAliasesAndResolve(t *testing.T) {
 		{"claude-custom-model", policy.EffortMax, policy.EffortMax},
 	}
 	for _, tc := range resolveCases {
-		m, e, err := c.Resolve(tc.model, tc.in)
+		m, e, err := c.Resolve(tc.model, tc.in, nil)
 		if err != nil || m != tc.model || e != tc.want {
 			t.Errorf("Resolve(%q, %q) = (%q, %q, %v), want (%q, %q, nil)", tc.model, tc.in, m, e, err, tc.model, tc.want)
 		}

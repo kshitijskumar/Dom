@@ -390,3 +390,83 @@ func TestIntegrationStreamingProgress(t *testing.T) {
 		t.Fatalf("final = (%s, %q)", done.Turn.Status, done.Output.Content)
 	}
 }
+
+func TestIntegrationCatalogRoutingAndEffort(t *testing.T) {
+	t.Run("provider prefix and native precedence", func(t *testing.T) {
+		env := newIntegrationEnv(t, "")
+		// Unqualified claude-opus-5-5 routes to native claude even though agy lists it.
+		r1, err := env.eng.StartSession(context.Background(), engine.StartRequest{
+			Prompt: mockScenario{Final: "native"}.JSON(),
+			Cwd:    env.cwd,
+			Model:  "claude-opus-5-5",
+			Effort: policy.EffortMax,
+		})
+		if err != nil {
+			t.Fatalf("claude-opus-5-5: %v", err)
+		}
+		if r1.Session.Provider != "claude" || r1.Turn.EffectiveEffort != policy.EffortMax {
+			t.Fatalf("got provider=%s eff=%s, want claude/max", r1.Session.Provider, r1.Turn.EffectiveEffort)
+		}
+		waitDone(t, env.eng, r1.Session.ID, r1.Turn.TurnID)
+
+		// Explicit agy:claude-opus-5-5 routes to agy and clamps max -> high.
+		r2, err := env.eng.StartSession(context.Background(), engine.StartRequest{
+			Prompt: mockScenario{Final: "via-agy"}.JSON(),
+			Cwd:    env.cwd,
+			Model:  "agy:claude-opus-5-5",
+			Effort: policy.EffortMax,
+		})
+		if err != nil {
+			t.Fatalf("agy:claude-opus-5-5: %v", err)
+		}
+		if r2.Session.Provider != "agy" || r2.Session.Model != "claude-opus-5-5" || r2.Turn.EffectiveEffort != policy.EffortHigh {
+			t.Fatalf("got (%s, %s, %s), want (agy, claude-opus-5-5, high)", r2.Session.Provider, r2.Session.Model, r2.Turn.EffectiveEffort)
+		}
+		waitDone(t, env.eng, r2.Session.ID, r2.Turn.TurnID)
+	})
+
+	t.Run("agy no-effort model omits --effort", func(t *testing.T) {
+		env := newIntegrationEnv(t, "")
+		rec := filepath.Join(t.TempDir(), "inv.jsonl")
+		r, err := env.eng.StartSession(context.Background(), engine.StartRequest{
+			Prompt: mockScenario{Record: rec, Final: "orch"}.JSON(),
+			Cwd:    env.cwd,
+			Model:  "gemini-pro-orchestrator-neon",
+			Effort: policy.EffortMedium,
+		})
+		if err != nil {
+			t.Fatalf("StartSession orchestrator: %v", err)
+		}
+		if r.Turn.EffectiveEffort != "" {
+			t.Fatalf("expected empty EffectiveEffort, got %q", r.Turn.EffectiveEffort)
+		}
+		waitDone(t, env.eng, r.Session.ID, r.Turn.TurnID)
+		invs := readInvocations(t, rec)
+		if len(invs) != 1 || slices.Contains(invs[0].Args, "--effort") {
+			t.Fatalf("expected --effort omitted, got args %+v", invs)
+		}
+	})
+
+	t.Run("codex omits -m when discovery fails and passes max through", func(t *testing.T) {
+		t.Setenv("MOCKCLI_CODEX_MODELS_EXIT", "1")
+		env := newIntegrationEnv(t, "")
+		rec := filepath.Join(t.TempDir(), "inv.jsonl")
+		r, err := env.eng.StartSession(context.Background(), engine.StartRequest{
+			Prompt: mockScenario{Record: rec, Final: "codex-default"}.JSON(),
+			Cwd:    env.cwd,
+			Model:  "codex",
+			Effort: policy.EffortMax,
+		})
+		if err != nil {
+			t.Fatalf("StartSession codex fallback: %v", err)
+		}
+		if r.Session.Model != "" || r.Turn.EffectiveEffort != policy.EffortMax {
+			t.Fatalf("got model=%q eff=%q, want empty model and max", r.Session.Model, r.Turn.EffectiveEffort)
+		}
+		waitDone(t, env.eng, r.Session.ID, r.Turn.TurnID)
+		invs := readInvocations(t, rec)
+		if len(invs) != 1 || slices.Contains(invs[0].Args, "-m") {
+			t.Fatalf("expected -m omitted, got args %+v", invs)
+		}
+	})
+}

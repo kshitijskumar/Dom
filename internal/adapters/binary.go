@@ -13,7 +13,10 @@ import (
 	"github.com/kshitijskumar/dom/internal/platform"
 )
 
-var defaultProbeTimeout = 5 * time.Second
+var (
+	defaultProbeTimeout          = 5 * time.Second
+	defaultDiscoveryProbeTimeout = 15 * time.Second
+)
 
 // findBinary resolves a provider CLI executable with strict precedence:
 // explicit config override (fail-fast if invalid), PATH lookup, then fallback
@@ -47,10 +50,16 @@ func findBinary(name, override string, extraDirs ...string) (string, error) {
 // runProbe executes a short-lived non-interactive subprocess probe with stdin
 // bound to /dev/null and bounded timeout.
 func runProbe(ctx context.Context, binary string, args ...string) (stdout, stderr []byte, exitCode int, err error) {
+	return runProbeWithTimeout(ctx, defaultProbeTimeout, binary, args...)
+}
+
+// runProbeWithTimeout executes a non-interactive subprocess probe with an
+// explicit timeout and stdin bound to /dev/null.
+func runProbeWithTimeout(ctx context.Context, timeout time.Duration, binary string, args ...string) (stdout, stderr []byte, exitCode int, err error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	ctx, cancel := context.WithTimeout(ctx, defaultProbeTimeout)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, args...)
 	cmd.Stdin = nil
@@ -92,4 +101,17 @@ func checkReadyAuth(ctx context.Context, name, override, loginHint string, findB
 		return nil, fmt.Errorf("%s is not authenticated (exit %d: %s); run `%s`", name, code, detail, loginHint)
 	}
 	return stdout, nil
+}
+
+func probeFailure(cmd string, code int, stderr []byte, err error) error {
+	if detail := strings.TrimSpace(string(stderr)); detail != "" {
+		if err != nil {
+			return fmt.Errorf("%s failed (exit %d: %s): %w", cmd, code, detail, err)
+		}
+		return fmt.Errorf("%s failed (exit %d): %s", cmd, code, detail)
+	}
+	if err != nil {
+		return fmt.Errorf("%s failed (exit %d): %w", cmd, code, err)
+	}
+	return fmt.Errorf("%s failed (exit %d)", cmd, code)
 }

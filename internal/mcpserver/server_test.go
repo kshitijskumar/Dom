@@ -198,7 +198,7 @@ func TestInitAndToolSchemas(t *testing.T) {
 		byName[tool.Name] = tool
 	}
 	slices.Sort(gotNames)
-	wantNames := []string{"cancel_turn", "continue_session", "get_session", "list_sessions", "start_session", "wait_turn"}
+	wantNames := []string{"cancel_turn", "continue_session", "get_session", "list_models", "list_sessions", "start_session", "wait_turn"}
 	if !slices.Equal(gotNames, wantNames) {
 		t.Fatalf("tools = %v, want %v", gotNames, wantNames)
 	}
@@ -206,6 +206,9 @@ func TestInitAndToolSchemas(t *testing.T) {
 	startTool := byName["start_session"]
 	if !strings.Contains(startTool.Description, "Claude Code") || !strings.Contains(startTool.Description, "Antigravity") {
 		t.Fatalf("start_session description missing routing guidance: %q", startTool.Description)
+	}
+	if !strings.Contains(startTool.Description, "list_models") || !strings.Contains(startTool.Description, "provider:model") {
+		t.Fatalf("start_session description missing list_models/provider:model guidance: %q", startTool.Description)
 	}
 
 	// Verify InputSchema required fields and clean scalar types for pointer fields (no ["null", "integer"]).
@@ -268,6 +271,9 @@ func TestInitAndToolSchemas(t *testing.T) {
 		"turn_number": "integer",
 		"offset":      "integer",
 		"max_bytes":   "integer",
+	})
+	checkSchema("list_models", nil, map[string]string{
+		"refresh": "boolean",
 	})
 }
 
@@ -1309,5 +1315,22 @@ func TestIdentityOnEveryTurnResponse(t *testing.T) {
 	defer callTool(t, env.session, "cancel_turn", map[string]any{"session_id": slow.SessionID})
 	if !strings.Contains(slow.RunningHint, "to "+strconv.Quote(slow.Identity)+".") {
 		t.Fatalf("running_hint does not quote the identity: %q", slow.RunningHint)
+	}
+}
+
+func TestListModelsTool(t *testing.T) {
+	env := newFakeMCPEnv(t, "")
+	res := callTool(t, env.session, "list_models", map[string]any{})
+	if res.IsError {
+		t.Fatalf("list_models error: %+v", res.Content)
+	}
+	snap := decodeText[provider.CatalogSnapshot](t, res)
+	if len(snap.EvergreenAliases) != 2 {
+		t.Fatalf("expected 2 fake evergreen aliases, got %+v", snap.EvergreenAliases)
+	}
+	// With refresh=true, succeeds identically.
+	res2 := callTool(t, env.session, "list_models", map[string]any{"refresh": true})
+	if res2.IsError {
+		t.Fatalf("list_models refresh error: %+v", res2.Content)
 	}
 }

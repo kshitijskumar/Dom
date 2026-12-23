@@ -25,22 +25,13 @@ func NewAgy() *Agy { return &Agy{} }
 
 func (a *Agy) Name() string { return "agy" }
 
-const (
-	agyModelNeon     = "gemini-4-neon"
-	agyModelCarbon   = "gemini-4-carbon"
-	agyModelHydrogen = "gemini-4-hydrogen"
-)
+func (a *Agy) DefaultAliases() map[string]provider.Alias { return nil }
 
-func (a *Agy) DefaultAliases() map[string]provider.Alias {
-	return map[string]provider.Alias{
-		"neon":           {Provider: "agy", Model: agyModelNeon},
-		agyModelNeon:     {Provider: "agy", Model: agyModelNeon},
-		"carbon":         {Provider: "agy", Model: agyModelCarbon},
-		agyModelCarbon:   {Provider: "agy", Model: agyModelCarbon},
-		"hydrogen":       {Provider: "agy", Model: agyModelHydrogen},
-		agyModelHydrogen: {Provider: "agy", Model: agyModelHydrogen},
-	}
-}
+var (
+	agyShortAliasVersionedRe = regexp.MustCompile(`^gemini-[0-9]+(?:\.[0-9]+)*-([a-z]+)$`)
+	agyShortAliasSimpleRe    = regexp.MustCompile(`^gemini-([a-z]+)$`)
+	agyDisplayEffortSuffixRe = regexp.MustCompile(`\s+\((Low|Medium|High|XHigh)\)$`)
+)
 
 func agyModelEffortSuffix(model string) (policy.Effort, bool) {
 	for _, eff := range []policy.Effort{effortXHigh, policy.EffortHigh, policy.EffortMedium, policy.EffortLow} {
@@ -51,17 +42,121 @@ func agyModelEffortSuffix(model string) (policy.Effort, bool) {
 	return "", false
 }
 
-func (a *Agy) Resolve(model string, e policy.Effort) (string, policy.Effort, error) {
+// DiscoverModels implements provider.ModelDiscoverer by running `agy models`.
+func (a *Agy) DiscoverModels(ctx context.Context, binary string) ([]provider.DiscoveredModel, error) {
+	stdout, stderr, code, err := runProbeWithTimeout(ctx, defaultDiscoveryProbeTimeout, binary, "models")
+	if err != nil || code != 0 {
+		return nil, probeFailure("agy models", code, stderr, err)
+	}
+	models := parseAgyModels(stdout)
+	if len(models) == 0 {
+		return nil, fmt.Errorf("agy models returned no recognizable model entries")
+	}
+	return models, nil
+}
+
+func parseAgyModels(stdout []byte) []provider.DiscoveredModel {
+	type group struct {
+		id          string
+		displayName string
+		efforts     map[policy.Effort]bool
+	}
+	groups := map[string]*group{}
+	var order []string
+
+	for _, line := range strings.Split(string(stdout), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		id, display, ok := strings.Cut(line, "\t")
+		if !ok {
+			continue
+		}
+		id = strings.TrimSpace(id)
+		display = strings.TrimSpace(display)
+		if id == "" || strings.ContainsAny(id, " \t") {
+			continue
+		}
+		baseID := id
+		var eff policy.Effort
+		if sufEff, hasSuffix := agyModelEffortSuffix(id); hasSuffix {
+			baseID = strings.TrimSuffix(id, "-"+string(sufEff))
+			eff = sufEff
+			display = strings.TrimSpace(agyDisplayEffortSuffixRe.ReplaceAllString(display, ""))
+		}
+		g, exists := groups[baseID]
+		if !exists {
+			g = &group{
+				id:          baseID,
+				displayName: display,
+				efforts:     map[policy.Effort]bool{},
+			}
+			groups[baseID] = g
+			order = append(order, baseID)
+		} else if g.displayName == "" && display != "" {
+			g.displayName = display
+		}
+		if eff != "" {
+			g.efforts[eff] = true
+		}
+	}
+
+	out := make([]provider.DiscoveredModel, 0, len(order))
+	aliasCounts := map[string]int{}
+	derived := make([]string, len(order))
+
+	for i, baseID := range order {
+		g := groups[baseID]
+		var efforts []policy.Effort
+		for _, e := range effortLadder {
+			if g.efforts[e] {
+				efforts = append(efforts, e)
+			}
+		}
+		out = append(out, provider.DiscoveredModel{
+			ID:               g.id,
+			DisplayName:      g.displayName,
+			SupportedEfforts: efforts,
+		})
+		if alias := deriveAgyShortAlias(g.id); alias != "" {
+			derived[i] = alias
+			aliasCounts[alias]++
+		}
+	}
+	for i, alias := range derived {
+		if alias != "" && aliasCounts[alias] == 1 {
+			out[i].ShortAliases = []string{alias}
+		}
+	}
+	return out
+}
+
+func deriveAgyShortAlias(id string) string {
+	if !strings.HasPrefix(id, "gemini-") || strings.HasPrefix(id, "gemini-pro-orchestrator") {
+		return ""
+	}
+	if m := agyShortAliasVersionedRe.FindStringSubmatch(id); m != nil {
+		return m[1]
+	}
+	if m := agyShortAliasSimpleRe.FindStringSubmatch(id); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+func (a *Agy) Resolve(model string, e policy.Effort, meta *provider.DiscoveredModel) (string, policy.Effort, error) {
 	if suffixEff, ok := agyModelEffortSuffix(model); ok {
 		return model, suffixEff, nil
 	}
-	if e == policy.EffortMax {
-		switch model {
-		case agyModelCarbon, "claude-opus-5-5", "claude-sonnet-5-5":
-			e = policy.EffortHigh
-		default:
-			e = effortXHigh
+	if meta != nil {
+		if len(meta.SupportedEfforts) == 0 {
+			return model, "", nil
 		}
+		return model, clampEffort(e, meta.SupportedEfforts), nil
+	}
+	if e == policy.EffortMax {
+		e = effortXHigh
 	}
 	return model, e, nil
 }
@@ -183,7 +278,7 @@ func (a *Agy) BuildCommand(r provider.CommandRequest) (provider.Command, error) 
 		"--disable-slash-commands",
 		"--model", r.Model,
 	}
-	if _, suffixed := agyModelEffortSuffix(r.Model); !suffixed {
+	if _, suffixed := agyModelEffortSuffix(r.Model); !suffixed && r.Effort != "" {
 		args = append(args, "--effort", string(r.Effort))
 	}
 	if r.ProviderSessionID != "" {

@@ -18,52 +18,92 @@ func TestCodexAliasesAndResolve(t *testing.T) {
 		t.Fatalf("Name() = %q", c.Name())
 	}
 	aliases := c.DefaultAliases()
-	want := map[string]string{
-		"codex":         "gpt-6.1-sol",
-		"sol":           "gpt-6.1-sol",
-		"gpt-6.1-sol":   "gpt-6.1-sol",
-		"sol-6":         "gpt-6-sol",
-		"gpt-6-sol":     "gpt-6-sol",
-		"luna":          "gpt-6-luna",
-		"gpt-6-luna":    "gpt-6-luna",
-		"terra":         "gpt-5.6-terra",
-		"gpt-5.6-terra": "gpt-5.6-terra",
-		"astra":         "gpt-6-astra",
-		"gpt-6-astra":   "gpt-6-astra",
+	if len(aliases) != 1 {
+		t.Fatalf("DefaultAliases() = %+v, want only codex", aliases)
 	}
-	for k, wantModel := range want {
-		al, ok := aliases[k]
-		if !ok || al.Provider != "codex" || al.Model != wantModel {
-			t.Errorf("alias %q = %+v (ok=%v), want model %q", k, al, ok, wantModel)
-		}
+	al, ok := aliases["codex"]
+	if !ok || al.Provider != "codex" || al.Model != "" {
+		t.Fatalf("alias codex = %+v (ok=%v), want empty default model", al, ok)
 	}
 
-	// Effort clamping: gpt-6.x / gpt-5.6-* pass max through; gpt-5.5* clamps max to xhigh.
+	astraMeta := &provider.DiscoveredModel{
+		ID:               "gpt-6.3-astra",
+		SupportedEfforts: []policy.Effort{policy.EffortLow, policy.EffortMedium, policy.EffortHigh, effortXHigh, policy.EffortMax},
+	}
+	gpt55Meta := &provider.DiscoveredModel{
+		ID:               "gpt-5.5",
+		SupportedEfforts: []policy.Effort{policy.EffortLow, policy.EffortMedium, policy.EffortHigh, effortXHigh},
+	}
+	hiddenMeta := &provider.DiscoveredModel{
+		ID:               "gpt-hidden-internal",
+		Hidden:           true,
+		SupportedEfforts: []policy.Effort{policy.EffortLow, policy.EffortMedium, policy.EffortHigh, effortXHigh},
+	}
+
 	cases := []struct {
 		model string
 		in    policy.Effort
+		meta  *provider.DiscoveredModel
 		want  policy.Effort
 	}{
-		{"gpt-6.1-sol", policy.EffortLow, policy.EffortLow},
-		{"gpt-6.1-sol", policy.EffortMedium, policy.EffortMedium},
-		{"gpt-6.1-sol", policy.EffortHigh, policy.EffortHigh},
-		{"gpt-6.1-sol", policy.EffortMax, policy.EffortMax},
-		{"gpt-6-sol", policy.EffortMax, policy.EffortMax},
-		{"gpt-5.6-terra", policy.EffortMax, policy.EffortMax},
-		{"gpt-6-astra", policy.EffortMax, policy.EffortMax},
-		{"gpt-daybreak-blue-latest", policy.EffortMax, policy.EffortMax},
-		{"gpt-daybreak-red-latest", policy.EffortMax, policy.EffortMax},
-		{"codex-auto-review", policy.EffortMax, policy.EffortMax},
-		{"gpt-5.5", policy.EffortHigh, policy.EffortHigh},
-		{"gpt-5.5", policy.EffortMax, effortXHigh},
-		{"gpt-5.5-codex", policy.EffortMax, effortXHigh},
-		{"custom-unverified-codex", policy.EffortMax, effortXHigh},
+		{"gpt-6.3-astra", policy.EffortLow, astraMeta, policy.EffortLow},
+		{"gpt-6.3-astra", policy.EffortMax, astraMeta, policy.EffortMax},
+		{"gpt-5.5", policy.EffortHigh, gpt55Meta, policy.EffortHigh},
+		{"gpt-5.5", policy.EffortMax, gpt55Meta, effortXHigh},
+		{"gpt-hidden-internal", policy.EffortMax, hiddenMeta, effortXHigh},
+		// Uncached or discovery failure passes max through untouched.
+		{"gpt-7-brand-new", policy.EffortMax, nil, policy.EffortMax},
+		{"custom-unverified-codex", policy.EffortMax, nil, policy.EffortMax},
 	}
 	for _, tc := range cases {
-		m, eff, err := c.Resolve(tc.model, tc.in)
+		m, eff, err := c.Resolve(tc.model, tc.in, tc.meta)
 		if err != nil || m != tc.model || eff != tc.want {
 			t.Errorf("Resolve(%q, %q) = (%q, %q, %v), want %q", tc.model, tc.in, m, eff, err, tc.want)
 		}
+	}
+}
+
+func TestCodexParseModelsPriorityAndHidden(t *testing.T) {
+	raw := []byte(`{
+		"models": [
+			{"slug":"gpt-6-astra","display_name":"GPT-6 Astra","visibility":"list","priority":10,"supported_reasoning_levels":[{"effort":"max"}]},
+			{"slug":"gpt-6.3-astra","display_name":"GPT-6.3 Astra","visibility":"list","priority":2,"supported_reasoning_levels":[{"effort":"low"},{"effort":"max"},{"effort":"ultra"}]},
+			{"slug":"gpt-9-astra","display_name":"GPT-9 Hidden Astra","visibility":"hide","priority":0,"supported_reasoning_levels":[{"effort":"xhigh"}]}
+		]
+	}`)
+	models, err := parseCodexModels(raw)
+	if err != nil {
+		t.Fatalf("parseCodexModels: %v", err)
+	}
+	byID := map[string]provider.DiscoveredModel{}
+	for _, m := range models {
+		byID[m.ID] = m
+	}
+	if a := byID["gpt-6.3-astra"]; !slices.Equal(a.ShortAliases, []string{"astra"}) {
+		t.Fatalf("expected gpt-6.3-astra to own astra alias, got %+v", a)
+	}
+	if old := byID["gpt-6-astra"]; len(old.ShortAliases) != 0 {
+		t.Fatalf("expected lower-priority gpt-6-astra to have no alias, got %+v", old)
+	}
+	if hid := byID["gpt-9-astra"]; !hid.Hidden || len(hid.ShortAliases) != 0 {
+		t.Fatalf("expected hidden model excluded from alias derivation, got %+v", hid)
+	}
+}
+
+func TestCodexBuildCommandOmitsEmptyModel(t *testing.T) {
+	bin := copyMockAs(t, "codex")
+	c := NewCodex()
+	cmd, err := c.BuildCommand(provider.CommandRequest{
+		Binary:      bin,
+		Model:       "",
+		Effort:      policy.EffortMedium,
+		Permissions: policy.ReadOnly,
+	})
+	if err != nil {
+		t.Fatalf("BuildCommand: %v", err)
+	}
+	if slices.Contains(cmd.Args, "-m") {
+		t.Fatalf("expected -m omitted when Model is empty, got %v", cmd.Args)
 	}
 }
 

@@ -40,7 +40,7 @@ func (a *Adapter) DefaultAliases() map[string]provider.Alias {
 }
 
 // Resolve passes the model through and clamps max to high.
-func (a *Adapter) Resolve(model string, e policy.Effort) (string, policy.Effort, error) {
+func (a *Adapter) Resolve(model string, e policy.Effort, _ *provider.DiscoveredModel) (string, policy.Effort, error) {
 	if e == policy.EffortMax {
 		e = policy.EffortHigh
 	}

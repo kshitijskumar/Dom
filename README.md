@@ -129,7 +129,19 @@ Open Claude Code or Antigravity and try a prompt:
 
 ## Configuration & Aliases
 
-`dom` works out of the box with zero configuration. To customize defaults or define friendly model aliases, edit `~/.config/dom/config.toml`:
+`dom` works out of the box with zero configuration. Models are discovered dynamically from local CLIs (`agy models`, `codex debug models`) with a 1-hour cache in `~/.local/share/dom/models-cache.json` that automatically invalidates when a CLI binary changes.
+
+Resolution order:
+1. Explicit `provider` or `provider:model` prefix (e.g. `agy:claude-opus-5-5`)
+2. User `[aliases.*]` entries in `~/.config/dom/config.toml`
+3. Evergreen CLI-native aliases (`opus`, `sonnet`, `haiku`, `fable` for `claude`; `codex` for `codex`)
+4. Discovered catalog exact IDs and dynamically derived short names (e.g. `neon`, `carbon`, `hydrogen`, `helium`, `astra`, `sol`, `terra`, `luna`)
+5. Prefix conventions (`claude-*` → `claude`, `gemini-*` → `agy`, `gpt-*`/`o1*`/`o3*`/`o4*`/`codex*` → `codex`)
+6. One rate-limited live catalog refresh (60s per-provider cooldown)
+
+Cross-provider overlap (such as `claude-*` models also listed by `agy`) always routes to the native provider unless you explicitly pass `provider`, use `provider:model`, or define a `[aliases.*]` entry. Run `dom models` or call the `list_models` MCP tool to inspect available models and supported effort tiers.
+
+To customize defaults or define personal aliases, edit `~/.config/dom/config.toml`:
 
 ```toml
 # Effort when a request doesn't specify one: low, medium, high, or max
@@ -169,6 +181,7 @@ effort = "medium"
 | `dom install [--claude] [--agy] [--dry-run]` | Register `dom mcp` and install routing skills for detected harnesses |
 | `dom uninstall [--claude] [--agy] [--dry-run] [--purge]` | Remove registrations & skills (`--purge` also deletes session data; keeps `config.toml`) |
 | `dom doctor [--json]` | Check binary, config, harness registrations, and provider CLI logins |
+| `dom models [--refresh] [--json]` | List configured aliases, evergreen aliases, discovered models/efforts, and prefix conventions |
 | `dom sessions [--cwd DIR] [--status S] [--provider P] [--json]` | List delegated sessions |
 | `dom logs <session-id> [--turn N] [--offset B --max-bytes B] [--raw]` | Read clean turn output (or `--raw` CLI output) with optional slicing |
 | `dom wait [--all \| --any] [--timeout D] [--json] <id>...` | Block until one or more sessions/turns finish, with a live activity feed |
@@ -190,7 +203,7 @@ flowchart LR
     W --> S["Local Store (~/.local/share/dom/)"]
 ```
 
-- **Single binary, shared store:** One static Go binary runs both the local stdio MCP server (`start_session`, `continue_session`, `wait_turn`, `cancel_turn`, `list_sessions`, `get_session` with byte-offset pagination) and the human CLI against the same local store.
+- **Single binary, shared store:** One static Go binary runs both the local stdio MCP server (`start_session`, `continue_session`, `wait_turn`, `cancel_turn`, `list_sessions`, `get_session` with byte-offset pagination, `list_models`) and the human CLI against the same local store.
 - **Detached turns, zero daemon:** Every turn executes in its own detached subprocess. Long-running work survives client restarts and Remote Control disconnects without running an always-on background daemon.
 - **Hybrid async & background wake-up:** Fast turns finish and return in a single MCP call. For longer turns, `dom` returns a running handle (`session_id`, `turn_id`, `identity`); interactive Claude Code and Antigravity sessions can background `dom wait <turn_id>` so the harness wakes the calling model when the turn finishes, while non-interactive surfaces (`claude -p`, `agy -p`, Codex) poll `wait_turn`.
 - **Live activity feed:** The runner records sanitized milestones (tool names, relative paths, short command prefixes, and single-line truncated assistant progress messages — never file-read contents or raw tool output) to `activity.jsonl`, powering `dom wait`'s live progress feed and summary footer.

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/kshitijskumar/dom/internal/errs"
@@ -22,46 +24,100 @@ func NewCodex() *Codex { return &Codex{} }
 
 func (c *Codex) Name() string { return "codex" }
 
-const (
-	codexModelSol61        = "gpt-6.1-sol"
-	codexModelSol6         = "gpt-6-sol"
-	codexModelLuna6        = "gpt-6-luna"
-	codexModelTerra56      = "gpt-5.6-terra"
-	codexModelAstra6       = "gpt-6-astra"
-	codexModelSol56        = "gpt-5.6-sol"
-	codexModelLuna56       = "gpt-5.6-luna"
-	codexModelDaybreakBlue = "gpt-daybreak-blue-latest"
-	codexModelDaybreakRed  = "gpt-daybreak-red-latest"
-	codexModelAutoReview   = "codex-auto-review"
-)
-
 func (c *Codex) DefaultAliases() map[string]provider.Alias {
 	return map[string]provider.Alias{
-		"codex":           {Provider: "codex", Model: codexModelSol61},
-		"sol":             {Provider: "codex", Model: codexModelSol61},
-		codexModelSol61:   {Provider: "codex", Model: codexModelSol61},
-		"sol-6":           {Provider: "codex", Model: codexModelSol6},
-		codexModelSol6:    {Provider: "codex", Model: codexModelSol6},
-		"luna":            {Provider: "codex", Model: codexModelLuna6},
-		codexModelLuna6:   {Provider: "codex", Model: codexModelLuna6},
-		"terra":           {Provider: "codex", Model: codexModelTerra56},
-		codexModelTerra56: {Provider: "codex", Model: codexModelTerra56},
-		"astra":           {Provider: "codex", Model: codexModelAstra6},
-		codexModelAstra6:  {Provider: "codex", Model: codexModelAstra6},
+		"codex": {Provider: "codex", Model: ""},
 	}
 }
 
-func (c *Codex) Resolve(model string, e policy.Effort) (string, policy.Effort, error) {
-	if e == policy.EffortMax {
-		switch model {
-		case codexModelSol61, codexModelSol6, codexModelLuna6,
-			codexModelSol56, codexModelTerra56, codexModelLuna56,
-			codexModelAstra6, codexModelDaybreakBlue, codexModelDaybreakRed,
-			codexModelAutoReview:
-			// Verified catalog models supporting max.
-		default:
-			e = effortXHigh
+var codexCodenameRe = regexp.MustCompile(`^gpt-[0-9]+(?:\.[0-9]+)*-([a-z]+)$`)
+
+type codexDebugModelsPayload struct {
+	Models []struct {
+		Slug                     string `json:"slug"`
+		DisplayName              string `json:"display_name"`
+		Visibility               string `json:"visibility"`
+		Priority                 int    `json:"priority"`
+		SupportedReasoningLevels []struct {
+			Effort string `json:"effort"`
+		} `json:"supported_reasoning_levels"`
+	} `json:"models"`
+}
+
+// DiscoverModels implements provider.ModelDiscoverer by running `codex debug models`.
+func (c *Codex) DiscoverModels(ctx context.Context, binary string) ([]provider.DiscoveredModel, error) {
+	stdout, stderr, code, err := runProbeWithTimeout(ctx, defaultDiscoveryProbeTimeout, binary, "debug", "models")
+	if err != nil || code != 0 {
+		return nil, probeFailure("codex debug models", code, stderr, err)
+	}
+	return parseCodexModels(stdout)
+}
+
+func parseCodexModels(stdout []byte) ([]provider.DiscoveredModel, error) {
+	var payload codexDebugModelsPayload
+	if err := json.Unmarshal(stdout, &payload); err != nil {
+		return nil, fmt.Errorf("decode codex debug models output: %w", err)
+	}
+	if payload.Models == nil {
+		return nil, fmt.Errorf("codex debug models output missing models list")
+	}
+
+	out := make([]provider.DiscoveredModel, 0, len(payload.Models))
+	for _, m := range payload.Models {
+		if m.Slug == "" {
+			continue
 		}
+		seenEff := map[policy.Effort]bool{}
+		var efforts []policy.Effort
+		for _, lvl := range m.SupportedReasoningLevels {
+			e := policy.Effort(lvl.Effort)
+			if e == "" || seenEff[e] {
+				continue
+			}
+			seenEff[e] = true
+			efforts = append(efforts, e)
+		}
+		out = append(out, provider.DiscoveredModel{
+			ID:               m.Slug,
+			DisplayName:      m.DisplayName,
+			SupportedEfforts: efforts,
+			Hidden:           m.Visibility != "list",
+			Priority:         m.Priority,
+		})
+	}
+
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Hidden != out[j].Hidden {
+			return !out[i].Hidden
+		}
+		if out[i].Priority != out[j].Priority {
+			return out[i].Priority < out[j].Priority
+		}
+		return out[i].ID < out[j].ID
+	})
+
+	assigned := map[string]bool{}
+	for i := range out {
+		if out[i].Hidden {
+			continue
+		}
+		m := codexCodenameRe.FindStringSubmatch(out[i].ID)
+		if m == nil {
+			continue
+		}
+		name := m[1]
+		if name == "codex" || name == "latest" || assigned[name] {
+			continue
+		}
+		assigned[name] = true
+		out[i].ShortAliases = []string{name}
+	}
+	return out, nil
+}
+
+func (c *Codex) Resolve(model string, e policy.Effort, meta *provider.DiscoveredModel) (string, policy.Effort, error) {
+	if meta != nil && len(meta.SupportedEfforts) > 0 {
+		return model, clampEffort(e, meta.SupportedEfforts), nil
 	}
 	return model, e, nil
 }
@@ -146,7 +202,10 @@ func (c *Codex) BuildCommand(r provider.CommandRequest) (provider.Command, error
 	if spec.ignoreRules {
 		args = append(args, "--ignore-rules")
 	}
-	args = append(args, "-m", r.Model, "-c", effortKV)
+	if r.Model != "" {
+		args = append(args, "-m", r.Model)
+	}
+	args = append(args, "-c", effortKV)
 	if r.ProviderSessionID == "" {
 		args = append(args, "--sandbox", spec.sandboxMode, "-")
 	} else {

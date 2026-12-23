@@ -54,6 +54,14 @@ func main() {
 		os.Exit(handleHelp(provider, "exec-resume"))
 	}
 
+	// Handle model discovery probes.
+	if provider == "agy" && len(args) == 1 && args[0] == "models" {
+		os.Exit(handleAgyModels())
+	}
+	if provider == "codex" && len(args) == 2 && args[0] == "debug" && args[1] == "models" {
+		os.Exit(handleCodexModels())
+	}
+
 	// Handle auth status probes.
 	if provider == "claude" && len(args) >= 2 && args[0] == "auth" && args[1] == "status" {
 		os.Exit(handleAuth(provider))
@@ -156,6 +164,87 @@ func handleHelp(provider, subcommand string) int {
 	for _, f := range kept {
 		fmt.Println("  " + f)
 	}
+	return 0
+}
+
+func bumpCount(envName string) {
+	if f := os.Getenv(envName); f != "" {
+		fh, err := os.OpenFile(f, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+		if err == nil {
+			_, _ = fh.WriteString("1\n")
+			_ = fh.Close()
+		}
+	}
+}
+
+func handleAgyModels() int {
+	bumpCount("MOCKCLI_AGY_MODELS_COUNT_FILE")
+	if ms, err := strconv.Atoi(os.Getenv("MOCKCLI_AGY_MODELS_SLEEP_MS")); err == nil && ms > 0 {
+		time.Sleep(time.Duration(ms) * time.Millisecond)
+	}
+	if codeStr := os.Getenv("MOCKCLI_AGY_MODELS_EXIT"); codeStr != "" {
+		if code, err := strconv.Atoi(codeStr); err == nil && code != 0 {
+			fmt.Fprintln(os.Stderr, "mock agy models error")
+			return code
+		}
+	}
+	if out := os.Getenv("MOCKCLI_AGY_MODELS_OUTPUT"); out != "" {
+		fmt.Print(out)
+		return 0
+	}
+	fmt.Print(strings.Join([]string{
+		"gemini-4-neon-low\tGemini 4 Neon (Low)",
+		"gemini-4-neon-medium\tGemini 4 Neon (Medium)",
+		"gemini-4-neon-high\tGemini 4 Neon (High)",
+		"gemini-4-neon-xhigh\tGemini 4 Neon (XHigh)",
+		"gemini-4-carbon-low\tGemini 4 Carbon (Low)",
+		"gemini-4-carbon-medium\tGemini 4 Carbon (Medium)",
+		"gemini-4-carbon-high\tGemini 4 Carbon (High)",
+		"gemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)",
+		"gemini-4-hydrogen-medium\tGemini 4 Hydrogen (Medium)",
+		"gemini-4-hydrogen-high\tGemini 4 Hydrogen (High)",
+		"gemini-4-hydrogen-xhigh\tGemini 4 Hydrogen (XHigh)",
+		"gemini-helium-low\tGemini Helium (Low)",
+		"gemini-helium-medium\tGemini Helium (Medium)",
+		"gemini-helium-high\tGemini Helium (High)",
+		"gemini-helium-xhigh\tGemini Helium (XHigh)",
+		"gemini-pro-orchestrator-neon\tGemini Pro Orchestrator Neon",
+		"claude-opus-5-5-low\tClaude Opus 5.5 (Low)",
+		"claude-opus-5-5-medium\tClaude Opus 5.5 (Medium)",
+		"claude-opus-5-5-high\tClaude Opus 5.5 (High)",
+		"claude-sonnet-5-5-low\tClaude Sonnet 5.5 (Low)",
+		"claude-sonnet-5-5-medium\tClaude Sonnet 5.5 (Medium)",
+		"claude-sonnet-5-5-high\tClaude Sonnet 5.5 (High)",
+	}, "\n") + "\n")
+	return 0
+}
+
+func handleCodexModels() int {
+	bumpCount("MOCKCLI_CODEX_MODELS_COUNT_FILE")
+	if ms, err := strconv.Atoi(os.Getenv("MOCKCLI_CODEX_MODELS_SLEEP_MS")); err == nil && ms > 0 {
+		time.Sleep(time.Duration(ms) * time.Millisecond)
+	}
+	if codeStr := os.Getenv("MOCKCLI_CODEX_MODELS_EXIT"); codeStr != "" {
+		if code, err := strconv.Atoi(codeStr); err == nil && code != 0 {
+			fmt.Fprintln(os.Stderr, "mock codex debug models error")
+			return code
+		}
+	}
+	if out := os.Getenv("MOCKCLI_CODEX_MODELS_OUTPUT"); out != "" {
+		fmt.Print(out)
+		return 0
+	}
+	fmt.Println(`{
+  "models": [
+    {"slug":"gpt-5.5","display_name":"GPT-5.5","visibility":"list","priority":30,"supported_reasoning_levels":[{"effort":"low"},{"effort":"medium"},{"effort":"high"},{"effort":"xhigh"}]},
+    {"slug":"gpt-6.1-sol","display_name":"GPT-6.1 Sol","visibility":"list","priority":1,"supported_reasoning_levels":[{"effort":"low"},{"effort":"medium"},{"effort":"high"},{"effort":"xhigh"},{"effort":"max"}]},
+    {"slug":"gpt-6-sol","display_name":"GPT-6 Sol","visibility":"list","priority":5,"supported_reasoning_levels":[{"effort":"low"},{"effort":"medium"},{"effort":"high"},{"effort":"xhigh"},{"effort":"max"}]},
+    {"slug":"gpt-6-luna","display_name":"GPT-6 Luna","visibility":"list","priority":3,"supported_reasoning_levels":[{"effort":"low"},{"effort":"medium"},{"effort":"high"},{"effort":"xhigh"},{"effort":"max"}]},
+    {"slug":"gpt-5.6-terra","display_name":"GPT-5.6 Terra","visibility":"list","priority":4,"supported_reasoning_levels":[{"effort":"low"},{"effort":"medium"},{"effort":"high"},{"effort":"xhigh"},{"effort":"max"}]},
+    {"slug":"gpt-6-astra","display_name":"GPT-6 Astra","visibility":"list","priority":2,"supported_reasoning_levels":[{"effort":"low"},{"effort":"medium"},{"effort":"high"},{"effort":"xhigh"},{"effort":"max"}]},
+    {"slug":"gpt-hidden-internal","display_name":"Hidden Internal","visibility":"hide","priority":0,"supported_reasoning_levels":[{"effort":"low"},{"effort":"medium"},{"effort":"high"},{"effort":"xhigh"}]}
+  ]
+}`)
 	return 0
 }
 

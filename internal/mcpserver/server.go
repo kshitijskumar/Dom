@@ -82,7 +82,7 @@ func Main(args []string, reg provider.Registry) int {
 	return 0
 }
 
-// NewServer creates an MCP server wired to eng with all 6 dom tools registered.
+// NewServer creates an MCP server wired to eng with all 7 dom tools registered.
 func NewServer(eng *engine.Engine, opts Options) *mcp.Server {
 	if opts.Now == nil {
 		opts.Now = time.Now
@@ -128,8 +128,10 @@ func shellQuote(s string) string {
 }
 
 // Run serves the dom MCP server over transport until ctx is cancelled or the
-// transport closes.
+// transport closes. It warms the model catalog asynchronously so MCP
+// initialization never blocks on CLI probes.
 func Run(ctx context.Context, eng *engine.Engine, transport mcp.Transport, opts Options) error {
+	go eng.WarmCatalog(ctx)
 	return NewServer(eng, opts).Run(ctx, transport)
 }
 
