@@ -153,22 +153,33 @@ func (c *Catalog) discoverableProviders() []string {
 	return out
 }
 
-// Warm refreshes any stale or missing discoverable provider catalogs in parallel.
-// Callers may invoke it in a goroutine to avoid blocking startup.
-func (c *Catalog) Warm(ctx context.Context) {
-	names := c.discoverableProviders()
+func (c *Catalog) ensureAll(ctx context.Context, names []string, force bool) map[string]providerResult {
+	results := make(map[string]providerResult, len(names))
 	if len(names) == 0 {
-		return
+		return results
 	}
-	var wg sync.WaitGroup
+	var (
+		wg sync.WaitGroup
+		mu sync.Mutex
+	)
 	for _, name := range names {
 		wg.Add(1)
 		go func(p string) {
 			defer wg.Done()
-			_ = c.ensureProvider(ctx, p, false)
+			res := c.ensureProvider(ctx, p, force)
+			mu.Lock()
+			results[p] = res
+			mu.Unlock()
 		}(name)
 	}
 	wg.Wait()
+	return results
+}
+
+// Warm refreshes any stale or missing discoverable provider catalogs in parallel.
+// Callers may invoke it in a goroutine to avoid blocking startup.
+func (c *Catalog) Warm(ctx context.Context) {
+	c.ensureAll(ctx, c.discoverableProviders(), false)
 }
 
 // Resolve picks the adapter and resolved model alias for a request using the
@@ -404,24 +415,7 @@ func (c *Catalog) Snapshot(ctx context.Context, refresh bool) CatalogSnapshot {
 		ctx = context.Background()
 	}
 	names := c.discoverableProviders()
-	results := make(map[string]providerResult, len(names))
-	if len(names) > 0 {
-		var (
-			wg sync.WaitGroup
-			mu sync.Mutex
-		)
-		for _, name := range names {
-			wg.Add(1)
-			go func(p string) {
-				defer wg.Done()
-				res := c.ensureProvider(ctx, p, refresh)
-				mu.Lock()
-				results[p] = res
-				mu.Unlock()
-			}(name)
-		}
-		wg.Wait()
-	}
+	results := c.ensureAll(ctx, names, refresh)
 
 	userAliases := make([]UserAliasEntry, 0, len(c.cfg.Aliases))
 	for name, ac := range c.cfg.Aliases {
@@ -550,25 +544,13 @@ func (c *Catalog) refreshOnMiss(ctx context.Context) bool {
 	if len(toRefresh) == 0 {
 		return false
 	}
-	var (
-		wg        sync.WaitGroup
-		mu        sync.Mutex
-		refreshed bool
-	)
-	for _, p := range toRefresh {
-		wg.Add(1)
-		go func(name string) {
-			defer wg.Done()
-			res := c.ensureProvider(ctx, name, true)
-			if res.entry != nil && !res.stale {
-				mu.Lock()
-				refreshed = true
-				mu.Unlock()
-			}
-		}(p)
+	results := c.ensureAll(ctx, toRefresh, true)
+	for _, res := range results {
+		if res.entry != nil && !res.stale {
+			return true
+		}
 	}
-	wg.Wait()
-	return refreshed
+	return false
 }
 
 func (c *Catalog) ensureProvider(ctx context.Context, name string, force bool) providerResult {
