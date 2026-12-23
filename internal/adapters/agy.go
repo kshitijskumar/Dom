@@ -46,11 +46,7 @@ func agyModelEffortSuffix(model string) (policy.Effort, bool) {
 func (a *Agy) DiscoverModels(ctx context.Context, binary string) ([]provider.DiscoveredModel, error) {
 	stdout, stderr, code, err := runProbeWithTimeout(ctx, defaultDiscoveryProbeTimeout, binary, "models")
 	if err != nil || code != 0 {
-		detail := strings.TrimSpace(string(stderr))
-		if detail == "" && err != nil {
-			detail = err.Error()
-		}
-		return nil, fmt.Errorf("agy models failed (exit %d): %s", code, detail)
+		return nil, probeFailure("agy models", code, stderr, err)
 	}
 	models := parseAgyModels(stdout)
 	if len(models) == 0 {

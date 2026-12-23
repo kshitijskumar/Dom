@@ -48,11 +48,7 @@ type codexDebugModelsPayload struct {
 func (c *Codex) DiscoverModels(ctx context.Context, binary string) ([]provider.DiscoveredModel, error) {
 	stdout, stderr, code, err := runProbeWithTimeout(ctx, defaultDiscoveryProbeTimeout, binary, "debug", "models")
 	if err != nil || code != 0 {
-		detail := strings.TrimSpace(string(stderr))
-		if detail == "" && err != nil {
-			detail = err.Error()
-		}
-		return nil, fmt.Errorf("codex debug models failed (exit %d): %s", code, detail)
+		return nil, probeFailure("codex debug models", code, stderr, err)
 	}
 	return parseCodexModels(stdout)
 }

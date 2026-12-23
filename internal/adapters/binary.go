@@ -102,3 +102,16 @@ func checkReadyAuth(ctx context.Context, name, override, loginHint string, findB
 	}
 	return stdout, nil
 }
+
+func probeFailure(cmd string, code int, stderr []byte, err error) error {
+	if detail := strings.TrimSpace(string(stderr)); detail != "" {
+		if err != nil {
+			return fmt.Errorf("%s failed (exit %d: %s): %w", cmd, code, detail, err)
+		}
+		return fmt.Errorf("%s failed (exit %d): %s", cmd, code, detail)
+	}
+	if err != nil {
+		return fmt.Errorf("%s failed (exit %d): %w", cmd, code, err)
+	}
+	return fmt.Errorf("%s failed (exit %d)", cmd, code)
+}
