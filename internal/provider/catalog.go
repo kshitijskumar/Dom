@@ -551,24 +551,24 @@ func (c *Catalog) ensureProvider(ctx context.Context, name string, force bool) p
 	c.mu.Unlock()
 
 	bin, binErr := adapter.FindBinary(c.cfg.Providers[name].Binary)
-	var binMtime, binSize int64
+	var fp binaryFingerprint
 	if binErr == nil {
 		st, statErr := os.Stat(bin)
 		if statErr != nil {
 			binErr = statErr
 		} else {
-			binMtime = st.ModTime().UnixNano()
-			binSize = st.Size()
+			fp = binaryFingerprint{
+				path:  bin,
+				mtime: st.ModTime().UnixNano(),
+				size:  st.Size(),
+			}
 		}
 	}
 
 	now := c.now()
 	c.mu.Lock()
 	cached, hasCached := c.entries[name]
-	binaryMatches := hasCached && binErr == nil &&
-		cached.BinaryPath == bin &&
-		cached.BinaryMtimeUnixNano == binMtime &&
-		cached.BinarySize == binSize
+	binaryMatches := hasCached && binErr == nil && fp.matches(cached)
 	fresh := binaryMatches && now.Sub(cached.FetchedAt) >= 0 && now.Sub(cached.FetchedAt) < catalogTTL
 
 	if !force && fresh {
@@ -608,14 +608,14 @@ func (c *Catalog) ensureProvider(ctx context.Context, name string, force bool) p
 		case <-ctx.Done():
 			return providerResult{errString: ctx.Err().Error()}
 		}
-		return c.currentState(name, bin, binMtime, binSize)
+		return c.currentState(name, fp)
 	}
 
 	call := &probeCall{done: make(chan struct{})}
 	c.inflight[name] = call
 	c.mu.Unlock()
 
-	models, probeErr := discoverer.DiscoverModels(ctx, bin)
+	models, probeErr := discoverer.DiscoverModels(ctx, fp.path)
 	probeNow := c.now()
 
 	c.mu.Lock()
@@ -641,9 +641,9 @@ func (c *Catalog) ensureProvider(ctx context.Context, name string, force bool) p
 
 	tagCrossProvider(c.reg, name, models)
 	entry := cachedProvider{
-		BinaryPath:          bin,
-		BinaryMtimeUnixNano: binMtime,
-		BinarySize:          binSize,
+		BinaryPath:          fp.path,
+		BinaryMtimeUnixNano: fp.mtime,
+		BinarySize:          fp.size,
 		FetchedAt:           probeNow,
 		Models:              models,
 	}
@@ -657,14 +657,21 @@ func (c *Catalog) ensureProvider(ctx context.Context, name string, force bool) p
 	return providerResult{entry: &cp}
 }
 
-func (c *Catalog) currentState(name, bin string, binMtime, binSize int64) providerResult {
+type binaryFingerprint struct {
+	path  string
+	mtime int64
+	size  int64
+}
+
+func (f binaryFingerprint) matches(e cachedProvider) bool {
+	return e.BinaryPath == f.path && e.BinaryMtimeUnixNano == f.mtime && e.BinarySize == f.size
+}
+
+func (c *Catalog) currentState(name string, fp binaryFingerprint) providerResult {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	cached, hasCached := c.entries[name]
-	binaryMatches := hasCached &&
-		cached.BinaryPath == bin &&
-		cached.BinaryMtimeUnixNano == binMtime &&
-		cached.BinarySize == binSize
+	binaryMatches := hasCached && fp.matches(cached)
 	if errStr := c.lastErr[name]; errStr != "" {
 		if binaryMatches {
 			cp := cloneCached(cached)
