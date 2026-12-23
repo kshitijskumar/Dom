@@ -85,16 +85,16 @@ type ProviderCatalogView struct {
 }
 
 type diskCache struct {
-	Version   int                        `json:"version"`
-	Providers map[string]cachedProvider  `json:"providers"`
+	Version   int                       `json:"version"`
+	Providers map[string]cachedProvider `json:"providers"`
 }
 
 type cachedProvider struct {
-	BinaryPath           string            `json:"binary_path"`
-	BinaryMtimeUnixNano  int64             `json:"binary_mtime_unix_nano"`
-	BinarySize           int64             `json:"binary_size"`
-	FetchedAt            time.Time         `json:"fetched_at"`
-	Models               []DiscoveredModel `json:"models"`
+	BinaryPath          string            `json:"binary_path"`
+	BinaryMtimeUnixNano int64             `json:"binary_mtime_unix_nano"`
+	BinarySize          int64             `json:"binary_size"`
+	FetchedAt           time.Time         `json:"fetched_at"`
+	Models              []DiscoveredModel `json:"models"`
 }
 
 type probeCall struct {
